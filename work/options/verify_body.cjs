@@ -41,7 +41,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    assert(info.reflectorCount>0,label+': expected reflectors');
    assert.equal(info.reflectorsWithLayer2,info.reflectorCount,label+': all reflectors must enable layer 2');
    assert.equal(info.headLayer,4,label+': head must be strictly on layer 2 (mask=4)');
-   assert(info.boneCount>=18,label+': expected >=18 bound bones, got '+info.boneCount);
+   assert(info.boneCount>=22,label+': expected >=22 bound bones (18 body + 4 eyelid), got '+info.boneCount);
    return info;
   }
 
@@ -115,7 +115,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await p.screenshot({path:'testsite/body-vanity-34.png'});
   await p.screenshot({path:'testsite/body-vanity-34-crop.png',clip:{x:690,y:285,width:290,height:320}});
 
-  // 1f. Tighter portrait crop of the vanity closeup
+  // 1f. Tighter portrait crop of the vanity closeup + closed-eye blink verification
   await p.evaluate(()=>{
    const w=walkTest;
    const near=w.nav.nearest(2.57,0.72,0.5);
@@ -123,6 +123,14 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   });
   await waitFrames(3);
   await p.screenshot({path:'testsite/body-vanity-portrait.png',clip:{x:490,y:240,width:300,height:360}});
+  await p.evaluate(()=>walkTest.bodyRoot.userData.setBlink(1));
+  await p.evaluate(()=>{const w=walkTest;const near=w.nav.nearest(2.57,0.72,0.5);if(near)w.pose(near[0],near[1],Math.PI,0.01)});
+  await waitFrames(2);
+  const blinkInfo=await p.evaluate(()=>walkTest.body);
+  console.log('vanity-blink info:',{blink:blinkInfo.blink,boneCount:blinkInfo.boneCount});
+  assert.equal(blinkInfo.blink,1,'expected forced blink=1');
+  await p.screenshot({path:'testsite/body-vanity-blink.png',clip:{x:490,y:240,width:300,height:360}});
+  await p.evaluate(()=>walkTest.bodyRoot.userData.setBlink(null));
 
   // 2. Angled mirror (full body, Original bedroom — stand along its reflection normal)
   const angCandidates=[[2.85,3.95],[2.65,4.15],[2.95,4.35],[2.45,3.60],[2.35,4.30]];
@@ -256,6 +264,83 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await p.keyboard.up('d');
   await p.waitForTimeout(500);
   assert(strafeInfo.walkAmp>0.25,'expected active strafe amplitude while holding D, got '+strafeInfo.walkAmp);
+
+  // 5e. Seated sofa pose (Studio Sofa · TV view): clear default view + visible seated legs looking down
+  await p.evaluate(()=>walkTest.sofaView(1));
+  await waitFrames(3);
+  const sofaRes=await p.evaluate(()=>{
+   const w=walkTest;
+   const grab=()=>{
+    const src=document.querySelector('#stage>canvas');
+    const c=document.createElement('canvas');c.width=320;c.height=210;
+    const g=c.getContext('2d');g.drawImage(src,0,0,c.width,c.height);
+    return g.getImageData(0,0,c.width,c.height).data;
+   };
+   w.bodyRoot.visible=true;w.sofaView(1);const a=grab();
+   w.bodyRoot.visible=false;w.sofaView(1);const b=grab();
+   w.bodyRoot.visible=true;w.sofaView(1);
+   let changed=0;
+   for(let i=0;i<a.length;i+=4){
+    if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>18)changed++;
+   }
+   return {body:w.body,changedPct:+(100*changed/(a.length/4)).toFixed(3)};
+  });
+  console.log('sofa-default:',sofaRes.changedPct+'%',{seated:sofaRes.body.seated,seatBlend:sofaRes.body.seatBlend,lThighX:sofaRes.body.lThighX,lCalfFlex:sofaRes.body.lCalfFlex});
+  assert.equal(sofaRes.body.seated,true,'expected seated=true in sofaView');
+  assert.equal(sofaRes.body.seatBlend,1,'expected seatBlend=1 in sofaView');
+  assert(sofaRes.changedPct<0.05,'expected clear sofa TV default view, got '+sofaRes.changedPct+'%');
+  await waitFrames(2);
+  await p.screenshot({path:'testsite/body-sofa-default.png'});
+
+  const sofaDown=await p.evaluate(()=>{
+   const w=walkTest;
+   const grab=()=>{
+    const src=document.querySelector('#stage>canvas');
+    const c=document.createElement('canvas');c.width=320;c.height=210;
+    const g=c.getContext('2d');g.drawImage(src,0,0,c.width,c.height);
+    return g.getImageData(0,0,c.width,c.height).data;
+   };
+   const wx=w.state.wx,wy=w.state.wy,h=w.state.heading;
+   // Rotate look down while keeping seated=true via sofaView then keyboard/direct pitch?
+   w.bodyRoot.visible=true;
+   // Use direct mouse drag down to tilt pitch while staying seated
+   return {wx,wy,h};
+  });
+  await p.mouse.move(640,300);
+  await p.mouse.down();
+  await p.mouse.move(640,680,{steps:6});
+  await p.mouse.up();
+  await waitFrames(3);
+  const sofaDownDiff=await p.evaluate(()=>{
+   const w=walkTest;
+   const grab=()=>{
+    const src=document.querySelector('#stage>canvas');
+    const c=document.createElement('canvas');c.width=320;c.height=210;
+    const g=c.getContext('2d');g.drawImage(src,0,0,c.width,c.height);
+    return g.getImageData(0,0,c.width,c.height).data;
+   };
+   const beforePitch=w.state.pitch;
+   w.bodyRoot.visible=true;document.getElementById('walkDay').click();const a=grab();
+   w.bodyRoot.visible=false;document.getElementById('walkDay').click();const b=grab();
+   w.bodyRoot.visible=true;document.getElementById('walkDay').click();
+   let changed=0;
+   for(let i=0;i<a.length;i+=4){
+    if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>18)changed++;
+   }
+   return {pitch:+beforePitch.toFixed(3),seated:w.body.seated,changedPct:+(100*changed/(a.length/4)).toFixed(2)};
+  });
+  console.log('sofa-lookdown:',sofaDownDiff);
+  assert.equal(sofaDownDiff.seated,true,'expected to remain seated while looking down');
+  assert(sofaDownDiff.changedPct>4,'expected visible seated legs/lap looking down, got '+sofaDownDiff.changedPct+'%');
+  await p.screenshot({path:'testsite/body-sofa-lookdown.png'});
+
+  // Stand up with W and verify smooth exit from seated pose
+  await p.keyboard.down('w');await p.waitForTimeout(300);await p.keyboard.up('w');
+  await p.waitForTimeout(500);
+  const stoodUp=await p.evaluate(()=>walkTest.body);
+  console.log('sofa-stood-up:',{seated:stoodUp.seated,seatBlend:stoodUp.seatBlend});
+  assert.equal(stoodUp.seated,false,'expected seated=false after pressing W');
+  assert(stoodUp.seatBlend<0.1,'expected seatBlend to return near 0 after standing up');
 
   // Verify raycast/interactive switch near vanity mirror still works (Original)
   await switchLayout('original','Day');

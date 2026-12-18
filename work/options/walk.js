@@ -35,7 +35,7 @@ const walkOwned=[];
 function own(o){walkOwned.push(o);return o}
 function freeWalk(){
  clockFaces.delete('tv');clockFaces.delete('bedside');
- stopGarden();
+ stopGarden();stopBodyIdle();
  for(const res of walkOwned)res.dispose();
  walkOwned.length=0;walkDoors.length=0;walkSwitches.length=0;clearWalkInteractives();clearWalkBody();walkScene=null;nav=null
 }
@@ -379,7 +379,25 @@ function updateGarden(){
  moveGarden(performance.now());
  if(!gardenFrame)gardenFrame=requestAnimationFrame(idleGarden)
 }
-function gardenVisibility(){if(walking&&walkScene)updateGarden()}
+function gardenVisibility(){if(walking&&walkScene){updateGarden();updateBodyIdle()}}
+let bodyIdleFrame=0,bodyIdleStamp=0;
+function stopBodyIdle(){cancelAnimationFrame(bodyIdleFrame);bodyIdleFrame=0}
+function idleBody(time){
+ bodyIdleFrame=0;
+ if(!walking||!walkScene||document.hidden||stillGarden.matches)return;
+ if(!walkTick&&time-bodyIdleStamp>=1000/24-1){
+  bodyIdleStamp=time;
+  syncWalkBody();
+  walkScene.userData.draw(walkScene)
+ }
+ bodyIdleFrame=requestAnimationFrame(idleBody)
+}
+function updateBodyIdle(){
+ if(stillGarden.matches||document.hidden||!walking||!walkScene){stopBodyIdle();return}
+ const mirrorVisible=walkScene.children.some(o=>o.isReflector&&o.visible&&!o.userData.floor&&!o.userData.afterDark);
+ if(!seated&&!mirrorVisible&&pitch>=-.65){stopBodyIdle();return}
+ if(!bodyIdleFrame){bodyIdleStamp=performance.now();bodyIdleFrame=requestAnimationFrame(idleBody)}
+}
 document.addEventListener('visibilitychange',gardenVisibility);
 stillGarden.addEventListener('change',gardenVisibility);
 let seated=false;
@@ -398,6 +416,7 @@ function sofaView(channel=0){
  const straight=walkCam.aspect>=1.3&&Math.abs(aim.z)<.4&&aim.x>2.9;
  heading=straight?Math.PI/2:Math.atan2(aim.x,-aim.z);
  pitch=straight?.01:Math.atan2(aim.y,Math.hypot(aim.x,aim.z));
+ syncWalkBody(true);
  walkDraw()
 }
 function walkDraw(){
@@ -424,6 +443,7 @@ function walkDraw(){
  for(const o of walkScene.children){
   if(o.isReflector)o.visible=o.userData.floor?pitch<.58:o.userData.afterDark?daylight.value===0&&o.position.distanceToSquared(walkCam.position)<48:o.position.distanceToSquared(walkCam.position)<20
  }
+ updateBodyIdle();
  walkScene.userData.draw(walkScene);mapPaint()
 }
 let standingFov=walkCam.fov;
