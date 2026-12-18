@@ -202,7 +202,8 @@ function fixturesDetails(group,name,full,ox,oy,layoutId){
   wallSwitch(-2.435,.020,1.283,'+y',2,{zones:[0,16],labels:['Middle living room light','Dining lights']})
  }
  else if(name==='Living right pier 7'){
-  wallSwitch(-.090,6.48,1.245,'-x',1,{zones:[10],labels:['Living room window light']});
+  // TV wall, about 13 cm past the 5.12 m pier edge, level with the upper half of the original screen.
+  wallSwitch(0,4.99,1.335,'-x',1,{zones:[10],labels:['Living room window light']});
   // Record cabinet power outlet visible beside black speaker in media_1797114656441_6886f451.jpg
   if(isOrig)wallOutlet(-0.090,5.42,0.85,'-x',2)
  }

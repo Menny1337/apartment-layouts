@@ -36,7 +36,9 @@ function studioMediaWall(plan,original){
  tree[0]=stereo;tree[1]='Built-ins';
  tree[2]=original.parts.find(a=>a[0]===stereo)[2].slice(0,120).map(b=>b.slice());
  // Move each complete speaker (enclosure, grille and badge) to its bracket.
- for(const [i,y] of [center+1.215,center-1.215].entries()){
+ // Keep the left enclosure clear of the window switch and mirror the spacing.
+ const speakerOffset=1.09;
+ for(const [i,y] of [center+speakerOffset,center-speakerOffset].entries()){
   const speaker=tree[2].slice(108+i*3,111+i*3);
   const bottom=height-speaker[0][5]/2,lift=bottom-speaker[0][2];
   for(const b of speaker){

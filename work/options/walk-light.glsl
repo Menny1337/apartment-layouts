@@ -88,6 +88,21 @@
       p=fract(p*.1031);p+=dot(p,p.yzx+33.33);
       return fract((p.x+p.y)*p.z);
     }
+    // Soft linear light below each Studio shelf. Drop-off at the ends
+    // widens with distance, and the lower ledge stops the upper wash.
+    float shelfLight(vec3 p,vec3 normal,float center,float height,float span){
+      float drop=height-p.y;
+      if(drop<=0.)return 0.;
+      float offset=p.z+center;
+      float left=span+offset,right=span-offset;
+      float dx=-.19-p.x;
+      float d2=dx*dx+drop*drop+.004;
+      float ends=.5*(left*inversesqrt(d2+left*left)+right*inversesqrt(d2+right*right));
+      vec3 ray=vec3(dx,drop,clamp(offset,-span,span)-offset);
+      float incidence=max(0.,dot(normal,ray))*inversesqrt(dot(ray,ray)+.0005);
+      float beam=.33+.67*smoothstep(0.,.11,drop);
+      return ends*beam*incidence*.027/(.008+d2);
+    }
     void main(){
       vec3 n=normalize(N),v=normalize(cameraPosition-P);
       vec3 R=reflect(-v,n);
@@ -709,6 +724,14 @@
           float pool=ends*pow(.027/d2,1.32)*smoothstep(.0,.85,n.y);
           float wall=ends*max(-n.x,0.)*.19*(1.-smoothstep(.04,.174,y));
           rgb+=zoneOn[0]*vec3(1.,.51,.185)*(1.35-.43*daylight)*sqrt(albedo)*(pool+wall);
+        }
+        if(mediaStrip>.5 && x<-.08 && x>-.58 && y>.32 && y<1.79 && abs(z+5.9)<.93){
+          float upper=shelfLight(P,n,6.02,1.751,.505);
+          if(y<1.159)upper*=smoothstep(.48,.62,abs(z+5.75));
+          float lower=shelfLight(P,n,5.75,1.121,.465);
+          float led=F.z>50.5&&F.z<51.5?1.85:0.;
+          vec3 amber=vec3(1.,.51,.185)*zoneOn[0]*(1.-.55*daylight);
+          rgb+=amber*(led+sqrt(albedo)*(upper+lower)*1.45);
         }
         // Gentle highlight compression on matte materials. Light sources
         // retain the brighter range needed by the lens diffusion pass.

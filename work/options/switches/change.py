@@ -30,7 +30,8 @@ s=s.replace("else if(name==='Living right pier 7'&&isOrig){","""else if(name==='
   wallSwitch(-2.435,.020,1.283,'+y',2,{zones:[0,11],labels:['Middle living room light','Entry accent lights']})
  }
  else if(name==='Living right pier 7'){
-  wallSwitch(-.090,6.48,1.245,'-x',1,{zones:[10],labels:['Living room window light']});""").replace('  wallOutlet(-0.090,5.42','  if(isOrig)wallOutlet(-0.090,5.42')
+  // TV wall, about 13 cm past the 5.12 m pier edge, level with the upper half of the original screen.
+  wallSwitch(0,4.99,1.335,'-x',1,{zones:[10],labels:['Living room window light']});""").replace('  wallOutlet(-0.090,5.42','  if(isOrig)wallOutlet(-0.090,5.42')
 s=patch(s,'  wallSwitch(1.56,-6.267'," else if(name==='Room 2 back", """  wallOutlet(1.77,-6.267,1.10,'+y',1)
  }
 """)

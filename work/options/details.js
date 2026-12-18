@@ -162,7 +162,10 @@ function roomDetails(group,name,full,ox,oy){
  if(name==='Record cabinet'&&model===studio&&showHigh){
   function ledge(y,z,w){
    box(-.212,y,z-.032,.244,w,.032,'794931',.003);
-   box(-.214,y,z-.034,.23,w-.024,.005,'513425',.001)
+   box(-.214,y,z-.034,.23,w-.024,.005,'513425',.001);
+   // Concealed channel 10 cm from the wall with an opal diffuser.
+   box(-.19,y,z-.038,.022,w-.10,.004,'574537',.001);
+   box(-.19,y,z-.039,.015,w-.12,.002,'eee2cb',.0008).userData.fabricKind=51
   }
   function pot(y,z,s,color,trailing=false){
    const x=-.222,top=z+s*.88;
