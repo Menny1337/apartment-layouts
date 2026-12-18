@@ -318,8 +318,8 @@ function interior(source){
  }
  const shell=new T.Scene();
  shell.children=view.children.filter(o=>o.isMesh&&!o.isReflector&&!o.material.transparent);
- if(choice===2&&tvScreenBox){
-  const sofa=source.getObjectByName('Linen sofa');
+ if(tvScreenBox){
+  const sofa=source.getObjectByName(choice===0?'Sectional sofa':'Linen sofa');
   if(sofa){
    view.userData.sofa=sofa.localToWorld(new T.Vector3(-.08,1.10,0));
    view.userData.screen=tvScreenBox.getCenter(new T.Vector3())
@@ -427,6 +427,8 @@ function jump(id){
  walkRoom=-1;walkDraw()
 }
 function walkBuild(keep=false){
+ const keepSeat=keep&&seated;
+ const channel=keepSeat?walkInteractives.find(i=>i.id==='tv')?.state:0;
  seated=false;
  freeWalk();walkScene=interior(create(true,true));
  roomPicker.replaceChildren(...model.rooms.map((q,i)=>new Option(q[0],i)),new Option('Reset viewpoint','-1'));
@@ -434,6 +436,7 @@ function walkBuild(keep=false){
  if(walkScene.userData.sofa)roomPicker.add(new Option('Sofa · TV view','-4'),1);
  if(choice===0)roomPicker.add(new Option('Desk corner','-2'),1);
  $('walkLayout').value=String(choice);
+ if(keepSeat&&walkScene.userData.sofa){walkRoom=-1;sofaView(channel);return}
  const p=keep&&nav.nearest(wx,wy,1.6,locate(wx,wy));
  walkRoom=-1;
  if(p){[wx,wy]=p;walkDraw()}else jump(focus<0?0:focus);
@@ -552,7 +555,7 @@ roomPicker.onchange=()=>{
  const id=Number(roomPicker.value);
  if(id===-4)sofaView();
  else if(id===-3){seated=false;jumpToWindow()}
- else if(id===-2)jumpToDesk();
+ else if(id===-2){seated=false;jumpToDesk()}
  else jump(id<0?Math.max(0,walkRoom):id);
  canvas.focus({preventScroll:true})
 };
@@ -666,7 +669,7 @@ document.addEventListener('startwalk',({detail:[key,x,y,h,t,light,room]})=>{
  if(choice===2&&['Make','Activity'].includes(key)&&working!==(key==='Make'))$(key==='Make'?'make':'exercise').click();
  setLighting(light==='Gold'?'gold':light==='Day');
  enterWalk();
- if(key==='Sofa'&&choice===2){sofaView(1);return}
+ if(key==='Sofa'&&walkScene.userData.sofa){sofaView(1);return}
  const point=nav.nearest(x,y,.65,room);
  if(point&&walkOk(...point)){[wx,wy]=point;heading=h;pitch=t;walkDraw()}else jump(room);
  if(key==='Corner'){

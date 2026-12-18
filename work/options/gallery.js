@@ -21,7 +21,7 @@ id('walkPhoto').onclick=()=>{
  dialog.close();
  document.dispatchEvent(new CustomEvent('startwalk',{detail:shots[current].slice(3)}))
 };
-id('tvView').onclick=()=>openGallery(document.body.dataset.layout==='2'?'Sofa':'TV');
+id('tvView').onclick=()=>openGallery('Sofa');
 id('prevShot').onclick=()=>show(current-1);id('nextShot').onclick=()=>show(current+1);
 id('closePhoto').onclick=()=>dialog.close();
 dialog.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(current+(e.key==='ArrowLeft'?-1:1))}});

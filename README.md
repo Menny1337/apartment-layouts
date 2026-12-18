@@ -2,7 +2,7 @@
 
 [Open the walkthrough](https://menny1337.github.io/apartment-layouts/#walk)
 
-[Sit on the Studio sofa](https://menny1337.github.io/apartment-layouts/?layout=studio&seat=sofa&light=night&tv=1#walk). In Walk mode, select **Sofa · TV view** in the room menu. Tap the TV to cycle the picture. Use movement controls to stand up.
+[Original sofa](https://menny1337.github.io/apartment-layouts/?layout=original&seat=sofa&light=night&tv=1#walk) · [Walnut sofa](https://menny1337.github.io/apartment-layouts/?layout=office&seat=sofa&light=night&tv=1#walk) · [Studio sofa](https://menny1337.github.io/apartment-layouts/?layout=studio&seat=sofa&light=night&tv=1#walk). In Walk mode, select **Sofa · TV view** in the room menu. Tap the TV to cycle the picture. Use movement controls to stand up.
 
 The editable web app lives in **work/options**. The root `index.html` is the self-contained GitHub Pages release. Edit the sources and rebuild it. Opening the existing index requires no build tools.
 

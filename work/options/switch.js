@@ -20,7 +20,7 @@ function switchLayout(idx){
   labels[i][0].firstChild.nodeValue=name;document.querySelector('[data-i="'+i+'"]').textContent=name;
  });
  ['original','proposal','studio'].forEach((id,i)=>select(id,i===idx));
- $('tvView').hidden=idx===1;$('tvView').textContent=idx===2?'Sofa view':'TV wall';$('hallViews').hidden=!idx;$('seats').hidden=!idx;$('studioSwitch').hidden=idx!==2;
+ $('hallViews').hidden=!idx;$('seats').hidden=!idx;$('studioSwitch').hidden=idx!==2;
  $('leaf').textContent=extended?'188 × 86 cm':'134 × 86 cm';
  select('four',!extended);select('six',extended);select('exercise',!working);select('make',working);
  $('note').innerHTML=idx?'<b>Same floor plan</b>6.94 m living room. Washer in the bathroom. Dryer in room two. Check the dryer’s space, power and venting requirements before moving it.':'<b>Measured TV wall</b>1.72 m from the hall, 2.40 m of cabinetry, then 1.94 m to the window. The final tile row is about 58 cm deep. All layouts share the same measured shell.';

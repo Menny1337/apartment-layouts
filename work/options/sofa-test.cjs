@@ -23,7 +23,20 @@ const url=require('node:url').pathToFileURL(__dirname+'/testsite/Apartment.html'
   await p.screenshot({path:'testsite/mobile-seat.jpg'});
   await p.selectOption('#walkRoom','-3');assert((await state()).open);
   await p.selectOption('#walkRoom','-4');assert.equal((await state()).wx,seat.wx);
-  await p.selectOption('#walkLayout','0');assert.equal(await p.locator('#walkRoom option[value="-4"]').count(),0);
+  for(const [idx,name] of ['original','office','studio'].entries()){
+   await p.selectOption('#walkLayout',String(idx));
+   assert.equal(await p.inputValue('#walkRoom'),'-4');
+   assert.equal((await state()).tv,2);
+   await p.click('#walkShare');
+   const shared=new URL(await p.evaluate(()=>window.shared));
+   assert.equal(shared.searchParams.get('layout'),name);
+   assert.equal(shared.searchParams.get('seat'),'sofa');
+   if(!idx){
+    await p.selectOption('#walkRoom','-2');
+    assert.equal(await p.inputValue('#walkRoom'),'-2');
+    await p.selectOption('#walkRoom','-4');
+   }
+  }
   assert.deepEqual(errors,[]);console.log('Sofa gallery, TV, sharing, movement and layout switch passed');
  }finally{await b.close()}
 })()

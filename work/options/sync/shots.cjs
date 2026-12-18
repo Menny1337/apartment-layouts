@@ -29,13 +29,19 @@ data[key]=[pose.wx,pose.wy,h,t,light,pose.walkRoom];
 await p.waitForTimeout(key==='Corner'?1450:160);
 const img=await p.evaluate(()=>document.querySelector('#stage>canvas').toDataURL('image/jpeg',.855).split(',')[1]);fs.writeFileSync('sync/'+f+'/'+key+'.jpg',Buffer.from(img,'base64'));
 }
-if(i===2){
- await click('walkExit');await click('exercise');await click('four');await click('walk');await click('walkNight');
+{
+ if(i){
+  await click('walkExit');
+  if(i===2)await click('exercise');
+  await click('four');await click('walk')
+ }
+ await click('walkNight');
  const pose=await p.evaluate(()=>{walkTest.sofaView(1);return walkTest.state});
+ if(await p.inputValue('#walkRoom')!=='-4')throw Error("Missing sofa in "+f);
  data.Sofa=[pose.wx,pose.wy,pose.heading,pose.pitch,'Night',0];
  await p.waitForTimeout(450);
  const img=await p.evaluate(()=>document.querySelector('#stage>canvas').toDataURL('image/jpeg',.91).split(',')[1]);
- fs.writeFileSync('sync/B/Sofa.jpg',Buffer.from(img,'base64'))
+ fs.writeFileSync('sync/'+f+'/Sofa.jpg',Buffer.from(img,'base64'))
 }
 fs.writeFileSync('sync/'+f+'.json',JSON.stringify(data));await p.close();console.log(f,'done')
 }}finally{await b.close()}})()

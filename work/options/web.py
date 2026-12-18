@@ -88,7 +88,7 @@ h=h[:h.index('<header>')]+panel+h[h.index('<details'):]
 h=h.replace('</style><main>',txt('panel.css')+'</style><main>').replace("Interior views","Design gallery")
 h=h[:h.index('<div id="note">')]+'<div id="note"></div>\n'+h[h.index('<div class="end">'):]
 h=h.replace('<div class="tools">','<div id="selectedName"></div><div class="tools">').replace('<div id="kview"','<button hidden id="washer">Show bathroom washer</button><div id="kview"')
-h=h.replace('<button id="home">','<button hidden id="tvView">TV wall</button><button id="hallViews" title="View the entry and bedroom hall">Hallway</button><button id="home">')
+h=h.replace('<button id="home">','<button id="tvView">Sofa view</button><button id="hallViews" title="View the entry and bedroom hall">Hallway</button><button id="home">')
 h=h.replace('</style><main>',txt('walk.css')+'</style><main>').replace('<div class="tools">','<div class="tools"><button id="walk" title="Walk through the apartment in first person"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m5 12 2-3 5-1 4 4 4 1m-8-5-2 7 5 3 1 4m-6-7-2 5-4 2"/></svg>Walk</button>')
 h=h.replace('</section></main>',txt('walk.html')+'</section></main>')
 g=txt('gallery.html').replace('</style>','''#photos footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -113,6 +113,8 @@ gallery[0]=[
  ('Island','Raised counter','The raised top is 104 cm deep and 111 cm high. Two panes span the end wall, estimated at 1.83 m wide.'),
  ('Dryer','Dryer nook','The dryer sits behind the white doors by the raised counter. The washer is in the bathroom.'),
  gallery[0][4],gallery[0][5],('Bedside','Window side','The narrow passage between the bed and the mirrored wardrobe leads to the nightstand.')]
+for views in gallery[:2]:
+ views.insert(1,('Sofa','From the sofa','Tap the TV in Walk to change the picture. Move to stand up.'))
 gallery[2].insert(1,('Sofa','From the sofa','The 77-inch screen and both speakers share a center height of 122 cm. Tap the TV in Walk to change the picture. Move to stand up.'))
 for views in gallery[1:]:
  views.extend([
