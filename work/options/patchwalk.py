@@ -1,0 +1,15 @@
+from pathlib import Path
+s=Path('prewalk/web.py').read_text()
+s=s.replace("Path('appsrc.js').write_text(s)", '''s=s.replace("let controls=new OrbitControls", "let walking=false;let controls=new OrbitControls")
+s=s.replace("if(!root)return;r.render", "if(!root||walking)return;r.render")
+s=s.replace("r.setSize(w,h);camera.left", "r.setSize(w,h);if(walking){walkResize();return}camera.left")
+s=s.replace("drag=null;controls.enabled=true", "drag=null;controls.enabled=!walking")
+s=s.replace("if(!tool||e.button!==0)", "if(walking||!tool||e.button!==0)")
+s=s.replace("if(document.querySelector('dialog[open]'))return;", "if(walking||document.querySelector('dialog[open]'))return;")
+s+='\\n'+txt('walk.js')
+if '--inspect' in sys.argv:s+='\\nwindow.walkTest={get state(){return {wx,wy,heading,pitch,walkRoom,walking,choice,open:nav?.ok(wx,wy),draws:r.info.render.calls,triangles:r.info.render.triangles}},get nav(){return nav},jump,locate};'
+Path('appsrc.js').write_text(s)''')
+s=s.replace("g=txt('gallery.html')",'''h=h.replace('</style><main>',txt('walk.css')+'</style><main>').replace('<div class="tools">','<div class="tools"><button id="walk" title="Walk through the apartment in first person"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m5 12 2-3 5-1 4 4 4 1m-8-5-2 7 5 3 1 4m-6-7-2 5-4 2"/></svg>Walk</button>')
+h=h.replace('</section></main>',txt('walk.html')+'</section></main>')
+g=txt('gallery.html')''')
+Path('web.py').write_text(s)

@@ -1,0 +1,35 @@
+<style>
+#photos{border:0;border-radius:12px;padding:0;max-width:95vw;max-height:95dvh;background:#fafaf7;color:#123a39;box-shadow:0 20px 60px #0003;width:min(1230px,94vw,calc(142dvh - 195px))}
+#photos::backdrop{background:#101d1cbb;backdrop-filter:blur(7px)}
+#photo{display:block;width:100%;height:auto;aspect-ratio:1.5;object-fit:contain;background:#e1e1de}
+#photos .info{display:flex;align-items:center;gap:18px;padding:16px 20px}
+#photos h2{margin:0;font:normal 24px Georgia}#photos p{margin:3px 0 0}
+#closePhoto{position:absolute;right:14px;top:14px;box-shadow:0 2px 8px #0002}
+#photos .nav{margin-left:auto;display:flex;gap:6px;align-items:center;white-space:nowrap}
+#photos .nav button{font-size:18px;padding:7px 12px}
+#photos .nav span{font-variant-numeric:tabular-nums;padding:0 6px}
+#photos footer{font-size:12px;line-height:1.4;color:#506761;padding:11px 20px 13px;background:#edf0ea}
+@media(max-width:700px),(max-height:510px){#photos{width:94vw}#photos .info{flex-wrap:wrap;gap:10px;padding:12px}#photos h2{font-size:19px}#photos footer{padding:10px 12px}#closePhoto{top:6px;right:6px}}
+</style>
+<dialog id="photos" aria-labelledby="shotName"><button id="closePhoto">Close ×</button><img id="photo" alt="">
+<div class="info"><div aria-live="polite"><h2 id="shotName"></h2><p id="caption"></p></div>
+<div class="nav"><button id="prevShot" aria-label="Previous view">←</button><span id="shotNumber"></span><button id="nextShot" aria-label="Next view">→</button></div></div>
+<footer>Fixed renders of the original layout. The tile, worktop, rug and sofa use samples from your videos. Light, fabrics and decor are illustrative. Moving items in 3D leaves these images unchanged.</footer></dialog>
+<script>
+(()=>{
+ const shots=/*DATA*/,id=x=>document.getElementById(x),dialog=id('photos');let current=0;
+ function show(i){
+ current=(i+shots.length)%shots.length;
+ let [title,caption,url]=shots[current];
+ id('photo').src=url;id('photo').alt=title+' interior rendering';id('shotName').textContent=title;id('caption').textContent=caption;id('shotNumber').textContent=(current+1)+' / '+shots.length;
+ }
+ id('gallery').onclick=()=>{
+ const start={2:1,3:3,4:4,7:5,8:5}[id('room').value]??0;
+ show(start);dialog.showModal()
+ };
+ id('prevShot').onclick=()=>show(current-1);id('nextShot').onclick=()=>show(current+1);
+ id('closePhoto').onclick=()=>dialog.close();
+ dialog.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(current+(e.key==='ArrowLeft'?-1:1))}});
+ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
+})();
+</script>
