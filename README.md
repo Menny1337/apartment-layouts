@@ -2,6 +2,8 @@
 
 [Open the walkthrough](https://menny1337.github.io/apartment-layouts/#walk)
 
+[Sit on the Studio sofa](https://menny1337.github.io/apartment-layouts/?layout=studio&seat=sofa&light=night&tv=1#walk). In Walk mode, select **Sofa · TV view** in the room menu. Tap the TV to cycle the picture. Use movement controls to stand up.
+
 The editable web app lives in **work/options**. The root `index.html` is the self-contained GitHub Pages release. Edit the sources and rebuild it. Opening the existing index requires no build tools.
 
 ## Start on another computer
@@ -28,6 +30,7 @@ All paths below are relative to `work/options/`.
 | Files | Purpose |
 | --- | --- |
 | original.json, office.json, studio.json | Current geometry for Original, Walnut and Studio. Dimensions are in metres. These are direct build inputs. |
+| studio-media.js, details.js | Studio TV and speaker alignment, floating console, stereo cabinet and planted shelves |
 | viewer.js, options.js, switch.js, web.py | Scene construction, layout controls and bundling. The Python builder assembles JS fragments and replaces specific source strings. Check these replacements when changing their surrounding code. |
 | fixtures-details.js, bath-details.js, closet-details.js, details.js, furnishings.js | Trim, fixtures, cabinetry and furniture details |
 | walk.js, doors-walk.js, interactives-walk.js, sound-walk.js | Navigation, collisions, moving objects and audio |

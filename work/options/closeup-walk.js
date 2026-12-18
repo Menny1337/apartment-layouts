@@ -2,7 +2,7 @@
 function closeups(source){
  source.updateMatrixWorld(true);
  const stereo=source.getObjectByName('Record cabinet');
- if(model===existing&&stereo)hiFi(stereo);
+ if(stereo)hiFi(stereo);
  fitDeck(source);oledDetail(source);kitchenCloseups(source);
  const desk=source.getObjectByName("Computer desk");
  if(model===existing&&desk)deskCloseup(desk)
@@ -64,10 +64,13 @@ function hiFi(group){
    g.fillStyle='#06070ac9';g.fillRect(i,y,3,2);g.fillStyle='#5a5a5eab';g.fillRect(i,y+2,2,1)
   }
  });
- for(const x of [-.84,.36]){
-  place(new T.PlaneGeometry(.163,.256),woven,x,.68,.1355,6);
-  box(x,.554,.137,.024,.007,.002,'aba18b',.001,9);
-  for(let i=0;i<4;i++)box(x-.007+i*.004,.554,.1385,.002,.004,.0007,'262724');
+ for(const speaker of group.children.filter(m=>m.material?.name==='1c1b1b')){
+  const pos=speaker.getWorldPosition(new T.Vector3());
+  const x=pos.z+5.62, lift=pos.y-.679;
+  const depth=-pos.x-.287;
+  place(new T.PlaneGeometry(.163,.256),woven,x,.68+lift,.1355+depth,6);
+  box(x,.554+lift,.137+depth,.024,.007,.002,'aba18b',.001,9);
+  for(let i=0;i<4;i++)box(x-.007+i*.004,.554+lift,.1385+depth,.002,.004,.0007,'262724');
  }
  // Slim rows of LP spines visible through the metal mesh.
  for(let j=0;j<3;j++){

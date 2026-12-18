@@ -127,7 +127,7 @@ function create(full=false,exporting=false){
   if(name==='Angled mirror'){ox=model.mirror[2][0];oy=model.mirror[2][1]}
   const xf=transforms[name]||[0,0,0];g.position.set(ox+xf[0],0,-oy+xf[1]);g.rotation.y=xf[2]+(name==='Angled mirror'&&mirrorOpen?-65*Math.PI/180:0);g.userData={part:name,layer};
   if(model===existing){cornerDetails(g,name,full,ox,oy);roomDetails(g,name,full,ox,oy);bathDetails(g,name,full,ox,oy)}
-  if(model!==existing&&['Oven stack','Microwave niche'].includes(name))roomDetails(g,name,full,ox,oy);
+  if(model!==existing&&['Oven stack','Microwave niche','Record cabinet'].includes(name))roomDetails(g,name,full,ox,oy);
   closetDetails(g,name,full,ox,oy,model===existing?0:model===office?1:2);
   fixturesDetails(g,name,full,ox,oy,model===existing?0:model===office?1:2);
   wcAndSinkDetails(g,name,full,ox,oy);

@@ -8,7 +8,7 @@ s=txt('viewer.js')
 s=s[:s.index("import proposed")]+"""import existing from './original.json';
 import office from './office.json';
 import studio from './studio.json';
-"""+txt('options.js')+s[s.index('const $='):]
+"""+txt('studio-media.js')+'\n'+txt('options.js')+s[s.index('const $='):]
 s=s.replace("let transforms=layouts[0]","let transforms=layouts[2]")
 s=s.replace("const newBed=proposed","for(const proposed of [office,studio]){\nconst newBed=proposed").replace("function shape(w,","}\nfunction shape(w,")
 
@@ -68,7 +68,7 @@ s=s.replace("const images={},readyMaps", "swatches.vista="+json.dumps(outdoor)+"
 s=s.replace('let footprints=',txt('corner.js')+'\n'+txt('details.js')+'\n'+txt('closet-details.js')+'\n'+txt('bath-details.js')+'\n'+txt('fixtures-details.js')+'\nlet footprints=')
 s+='\n'+txt('contact-walk.js')+'\n'+txt('walk-lens.js')+'\n'+txt('tailoring.js')+'\n'+txt('fidelity.js')+'\n'+txt('air-walk.js')+'\n'+txt('furnishings.js')+'\n'+txt('closeup-walk.js')+'\n'+txt('sanitary-walk.js')+'\n'+txt('niche-walk.js')+'\n'+txt('outlook-walk.js')+'\n'+txt('panorama-walk.js').replace('LEAF_ATLAS',base64.b64encode(Path('canopy.jpg').read_bytes()).decode())+'\n'+txt('walk-light.js')+'\n'+txt('sound-walk.js')+'\n'+txt('walk.js').replace('/* LIGHTING */',txt('walk-light.glsl'))
 s+='\n'+txt('doors-walk.js')+'\n'+txt('interactives-walk.js')+'\n'+txt('corner-walk.js')
-if '--inspect' in sys.argv:s+='\nwindow.walkTest={pose:(x,y,h,p)=>{wx=x;wy=y;heading=h;pitch=p;walkDraw()},stepForward:(d)=>{const nx=wx+d*Math.sin(heading),ny=wy+d*Math.cos(heading);if(walkOk(nx,ny)){wx=nx;wy=ny;walkDraw();return true}return false},get state(){return {wx,wy,heading,pitch,walkRoom,walking,choice,open:walkOk(wx,wy),draws:r.info.render.calls,triangles:r.info.render.triangles}},get audio(){return walkAudio.info()},get zones(){return [...zoneOn.value]},get switches(){return walkSwitches.map(w=>({zone:w.zone,label:w.label,on:zoneOn.value[w.zone],p:[+w.p.x.toFixed(3),+w.p.y.toFixed(3),+w.p.z.toFixed(3)]}))},get interactives(){return walkInteractives.map(it=>({id:it.id,label:it.label,state:it.state,toggle:()=>toggleInteractive(it)}))},get doors(){return walkDoors.map(d=>({id:d.id,label:d.label,open:d.open,target:d.target,toggle:()=>toggleDoor(d)}))},get nav(){return nav},jump,locate};'
+if '--inspect' in sys.argv:s+='\nwindow.walkTest={sofaView,pose:(x,y,h,p)=>{seated=false;wx=x;wy=y;heading=h;pitch=p;walkDraw()},stepForward:(d)=>{const nx=wx+d*Math.sin(heading),ny=wy+d*Math.cos(heading);if(walkOk(nx,ny)){wx=nx;wy=ny;walkDraw();return true}return false},get state(){return {wx,wy,heading,pitch,walkRoom,walking,choice,open:walkOk(wx,wy),draws:r.info.render.calls,triangles:r.info.render.triangles}},get audio(){return walkAudio.info()},get zones(){return [...zoneOn.value]},get switches(){return walkSwitches.map(w=>({zone:w.zone,label:w.label,on:zoneOn.value[w.zone],p:[+w.p.x.toFixed(3),+w.p.y.toFixed(3),+w.p.z.toFixed(3)]}))},get interactives(){return walkInteractives.map(it=>({id:it.id,label:it.label,state:it.state,toggle:()=>toggleInteractive(it)}))},get doors(){return walkDoors.map(d=>({id:d.id,label:d.label,open:d.open,target:d.target,toggle:()=>toggleDoor(d)}))},get nav(){return nav},jump,locate};'
 Path('appsrc.js').write_text(s)
 subprocess.run(['node','-e',"require('esbuild').buildSync({entryPoints:['appsrc.js'],bundle:true,minify:true,outfile:'app.js'})"],check=True)
 
@@ -113,6 +113,7 @@ gallery[0]=[
  ('Island','Raised counter','The raised top is 104 cm deep and 111 cm high. Two panes span the end wall, estimated at 1.83 m wide.'),
  ('Dryer','Dryer nook','The dryer sits behind the white doors by the raised counter. The washer is in the bathroom.'),
  gallery[0][4],gallery[0][5],('Bedside','Window side','The narrow passage between the bed and the mirrored wardrobe leads to the nightstand.')]
+gallery[2].insert(1,('Sofa','From the sofa','The 77-inch screen and both speakers share a center height of 122 cm. Tap the TV in Walk to change the picture. Move to stand up.'))
 for views in gallery[1:]:
  views.extend([
  ('Entry','Entry hall','A floating walnut shoe cabinet, a brass mirror and somewhere to sit while you put on shoes. Three pegs hold coats and bags.'),

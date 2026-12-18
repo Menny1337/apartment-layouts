@@ -318,8 +318,15 @@ function interior(source){
  }
  const shell=new T.Scene();
  shell.children=view.children.filter(o=>o.isMesh&&!o.isReflector&&!o.material.transparent);
+ if(choice===2&&tvScreenBox){
+  const sofa=source.getObjectByName('Linen sofa');
+  if(sofa){
+   view.userData.sofa=sofa.localToWorld(new T.Vector3(-.08,1.10,0));
+   view.userData.screen=tvScreenBox.getCenter(new T.Vector3())
+  }
+ }
  view.userData.sunAngle=()=>sun.bake(shell);
- view.userData.sunAngle();buildWalkDoors(view,doorGroups,finish,own);buildWalkInteractives(view,{deskLight,fanBlades,showerDoorMeshes,tvScreenBox,acBoxes},finish,own);addOutside(view);tileReflections(view,source);
+ view.userData.sunAngle();buildWalkDoors(view,doorGroups,finish,own);buildWalkInteractives(view,{deskLight,fanBlades,showerDoorMeshes,tvScreenBox,acBoxes,stereo:source.getObjectByName('Record cabinet')},finish,own);addOutside(view);tileReflections(view,source);
  view.userData.draw=createWalkLens();return view
 }
 // Idle animation runs only while the living window intersects the camera.
@@ -361,9 +368,30 @@ function updateGarden(){
 function gardenVisibility(){if(walking&&walkScene)updateGarden()}
 document.addEventListener('visibilitychange',gardenVisibility);
 stillGarden.addEventListener('change',gardenVisibility);
+let seated=false;
+function sofaView(channel=0){
+ const seat=walkScene.userData.sofa;
+ if(!seat)return;
+ seated=true;cornerSwitches.hidden=true;
+ wx=seat.x;wy=-seat.z;
+ if(channel===1||channel===2){
+  const tv=walkInteractives.find(i=>i.id==='tv');
+  if(tv)for(let i=0;i<2&&tv.state!==channel;i++)tv.toggle()
+ }
+ const aim=walkScene.userData.screen.clone().sub(seat);
+ // Preserve the approved wide view. Aim directly at the TV on narrow
+ // screens or when the sofa has been moved in the layout editor.
+ const straight=walkCam.aspect>=1.3&&Math.abs(aim.z)<.4&&aim.x>2.9;
+ heading=straight?Math.PI/2:Math.atan2(aim.x,-aim.z);
+ pitch=straight?.01:Math.atan2(aim.y,Math.hypot(aim.x,aim.z));
+ walkDraw()
+}
 function walkDraw(){
  if(!walkScene)return;
- walkCam.position.set(wx,1.58,-wy);walkCam.rotation.set(pitch,-heading,0,'YXZ');
+ // Widen just enough to keep the two wall speakers visible in portrait.
+ const fov=seated?Math.max(standingFov,Math.min(102,360/Math.PI*Math.atan(.495/walkCam.aspect))):standingFov;
+ if(walkCam.fov!==fov){walkCam.fov=fov;walkCam.updateProjectionMatrix()}
+ walkCam.position.set(wx,seated?walkScene.userData.sofa.y:1.58,-wy);walkCam.rotation.set(pitch,-heading,0,'YXZ');
  walkScene.userData.court.visible=wy<.3;
  walkScene.userData.street.visible=wx<.13||wy<.98;
  walkScene.background.setHex(daylight.value?0xe9eff4:0x1d2c45);
@@ -375,6 +403,7 @@ function walkDraw(){
  }
  const id=locate(wx,wy);
  if(id>=0&&id!==walkRoom){walkRoom=id;roomPicker.value=String(id)}
+ if(seated)roomPicker.value='-4';
  updateWindowUI();
  walkAudio.listen();updateGarden();
  for(const o of walkScene.children){
@@ -382,11 +411,13 @@ function walkDraw(){
  }
  walkScene.userData.draw(walkScene);mapPaint()
 }
+let standingFov=walkCam.fov;
 function walkResize(){
  const a=stage.clientWidth/stage.clientHeight;
- walkCam.aspect=a;walkCam.fov=clamp(360/Math.PI*Math.atan(1.13/a),56,82);walkCam.updateProjectionMatrix();walkDraw()
+ walkCam.aspect=a;standingFov=clamp(360/Math.PI*Math.atan(1.13/a),56,82);walkCam.updateProjectionMatrix();walkDraw()
 }
 function jump(id){
+ seated=false;
  cornerSwitches.hidden=true;
  const [x,y,tx,ty,tilt]=(choice===0&&id===2)?[.32,-4.08,3.55,-4.10,-.065]:(choice===0&&id===1)?[-1.135,-1.20,-1.984,-3.44,-.15]:places[id];
  const point=nav.nearest(x,y,3.2,id);
@@ -396,9 +427,11 @@ function jump(id){
  walkRoom=-1;walkDraw()
 }
 function walkBuild(keep=false){
+ seated=false;
  freeWalk();walkScene=interior(create(true,true));
  roomPicker.replaceChildren(...model.rooms.map((q,i)=>new Option(q[0],i)),new Option('Reset viewpoint','-1'));
  roomPicker.add(new Option('Living room window','-3'),1);
+ if(walkScene.userData.sofa)roomPicker.add(new Option('Sofa · TV view','-4'),1);
  if(choice===0)roomPicker.add(new Option('Desk corner','-2'),1);
  $('walkLayout').value=String(choice);
  const p=keep&&nav.nearest(wx,wy,1.6,locate(wx,wy));
@@ -442,6 +475,11 @@ function tick(t){
  pitch=clamp(pitch+dt*1.14*(down('KeyR')-down('KeyF')),-1.41,1.37);
  const f=down('KeyW')+down('ArrowUp')-down('KeyS')-down('ArrowDown')+stickY;
  const side=down('KeyD')-down('KeyA')+stickX;
+ if(seated&&(f||side)){
+  const p=nav.nearest(wx,wy,2,0);
+  if(!p){jump(0);return}
+  seated=false;[wx,wy]=p;walkRoom=-1
+ }
  const step=dt*(held.has('ShiftLeft')||held.has('ShiftRight')?2.55:1.32)/Math.max(1,Math.hypot(f,side));
  const dx=step*(f*Math.sin(heading)+side*Math.cos(heading)),dy=step*(f*Math.cos(heading)-side*Math.sin(heading));
  const ox=wx,oy=wy,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.016));
@@ -503,13 +541,21 @@ for(const name of ['lostpointercapture','pointerup','pointercancel']){
 walkMap.onclick=e=>{
  const b=walkMap.getBoundingClientRect(),x=((e.clientX-b.left)*306/b.width-142)/30,y=(247-(e.clientY-b.top)*468/b.height)/30;
  const p=nav.nearest(x,y,.52,locate(x,y));
- if(p){[wx,wy]=p;walkDraw()}
+ if(p){seated=false;walkRoom=-1;[wx,wy]=p;walkDraw()}
 };
 $('mapToggle').onclick=()=>{
  walkMap.hidden=!walkMap.hidden;$('mapToggle').setAttribute('aria-expanded',String(!walkMap.hidden));
  $('mapToggle').lastElementChild.textContent=walkMap.hidden?'+':'−';mapPaint()
 };
-roomPicker.onchange=()=>{stopMove();if(+roomPicker.value===-3)jumpToWindow();else if(+roomPicker.value===-2)jumpToDesk();else jump(+roomPicker.value<0?Math.max(0,walkRoom):+roomPicker.value);canvas.focus({preventScroll:true})};
+roomPicker.onchange=()=>{
+ stopMove();
+ const id=Number(roomPicker.value);
+ if(id===-4)sofaView();
+ else if(id===-3){seated=false;jumpToWindow()}
+ else if(id===-2)jumpToDesk();
+ else jump(id<0?Math.max(0,walkRoom):id);
+ canvas.focus({preventScroll:true})
+};
 $('walkLayout').onchange=()=>{
  stopMove();switchLayout(+$('walkLayout').value);controls.enabled=false;walkBuild(true);canvas.focus({preventScroll:true})
 };
@@ -528,6 +574,11 @@ $('walkShare').onclick=async()=>{
  if(choice&&extended)url.searchParams.set('seats','6');
  if(choice===2&&working)url.searchParams.set('setup','hobby');
  url.searchParams.set('light',golden.value?'gold':daylight.value?'day':'night');
+ if(seated){
+  url.searchParams.set('seat','sofa');
+  const tv=walkInteractives.find(i=>i.id==='tv');
+  if(tv?.state)url.searchParams.set('tv',String(tv.state))
+ }
  url.searchParams.set('view',[wx,wy,heading%(2*Math.PI),pitch].map(x=>x.toFixed(4)).join(','));
  url.searchParams.set('window',[windowLight.value.x,windowLight.value.y].map(f=>Math.round(f*100)).join(','));
  if(walkInteractives.some(it=>it.id==='bath_heater'&&it.state))url.searchParams.set('heater','on');
@@ -596,11 +647,12 @@ function walkLink(){
   const heat=walkInteractives.find(it=>it.id==='bath_heater');
   if(heat){heat.state=heaterLevel.value=1;walkDraw()}
  }
+ if(query.get('seat')==='sofa'&&walkScene.userData.sofa)sofaView(Number(query.get('tv')));
  const point=(query.get('view')||'').split(',').map(Number);
  if(point.length===4&&point.every(Number.isFinite)){
   const [x,y,h,t]=point;
-  if(Math.abs(x)<5&&Math.abs(y)<8&&Math.abs(t)<1.415&&Math.abs(h)<6.29&&walkOk(x,y)){
-   wx=x;wy=y;heading=h;pitch=t;walkDraw()
+  if(Math.abs(x)<5&&Math.abs(y)<8&&Math.abs(t)<1.415&&Math.abs(h)<6.29&&(seated||walkOk(x,y))){
+   if(!seated){wx=x;wy=y}heading=h;pitch=t;walkDraw()
   }
  }
 }
@@ -614,6 +666,7 @@ document.addEventListener('startwalk',({detail:[key,x,y,h,t,light,room]})=>{
  if(choice===2&&['Make','Activity'].includes(key)&&working!==(key==='Make'))$(key==='Make'?'make':'exercise').click();
  setLighting(light==='Gold'?'gold':light==='Day');
  enterWalk();
+ if(key==='Sofa'&&choice===2){sofaView(1);return}
  const point=nav.nearest(x,y,.65,room);
  if(point&&walkOk(...point)){[wx,wy]=point;heading=h;pitch=t;walkDraw()}else jump(room);
  if(key==='Corner'){

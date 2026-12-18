@@ -276,9 +276,9 @@ function buildWalkInteractives(view,ctx,finishFn,ownFn){
 
 
  // ------------------------------------------------------------------
- // 7. Record Cabinet Turntable (Original only)
+ // 7. Record Cabinet Turntable (Original and Studio)
  // ------------------------------------------------------------------
- if(choice===0)turntable(view,finishFn);
+ if(ctx.stereo)turntable(view,finishFn);
 
  // 8. Kitchen 5-Burner Gas Hob (all 3 layouts)
  // ------------------------------------------------------------------

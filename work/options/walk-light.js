@@ -33,7 +33,7 @@ function makeSun(){
  cam.lookAt(pivot);cam.updateMatrixWorld();
  const matrix=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
  const uniforms={heaterLevel,spotPower,taskPower,zoneOn,cornerEnabled:{value:cornerEnabled},spotPos:{value:cornerSource[0]},taskPos:{value:cornerSource[1]},sunDepth:{value:depth},sunMatrix:{value:matrix},solar:{value:dir},
-  daylight,golden,windowLight,screenPower,screenCenter,layoutId:{value:choice},windowZ:{value:-model.openings[0][2]}};
+  daylight,golden,windowLight,screenPower,screenCenter,layoutId:{value:choice},mediaStrip:{value:choice===2&&$('fixed').checked?1:0},windowZ:{value:-model.openings[0][2]}};
  // Retain one depth target. Re-project the static shell on preset changes.
  let last=-1;
  function bake(scene){

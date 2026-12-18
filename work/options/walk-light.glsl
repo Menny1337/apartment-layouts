@@ -5,7 +5,7 @@
     uniform float screenPower,heaterLevel;
     uniform vec4 deskLight;
     uniform vec2 windowLight;
-    uniform float daylight,golden,windowZ,layoutId;
+    uniform float mediaStrip,daylight,golden,windowZ,layoutId;
     uniform float spotPower,taskPower,zoneOn[17];
     float getZone(int zi){
       for(int i=0;i<17;i++)if(i==zi)return zoneOn[i];
@@ -697,6 +697,18 @@
         }
         if(F.z>31.5&&F.z<32.5){
           rgb*=1.+.14*(hash(floor(P*870.))-.5)+.08*(hash(floor(P*255.))-.5);
+        }
+        // Recessed LED. Integrate diffuse falloff over the finite strip
+        // so the pool softens at the ends and follows the grout below it.
+        if(mediaStrip>.5 && x<0. && x>-1.24 && y<.174 && abs(P.z+3.68)<1.90){
+          float along=P.z+3.68;
+          float across=x+.314;
+          float d2=across*across+.027;
+          float ends=.5*((1.245-along)*inversesqrt(d2+pow(abs(1.245-along),2.))+
+                         (1.245+along)*inversesqrt(d2+pow(abs(1.245+along),2.)));
+          float pool=ends*pow(.027/d2,1.32)*smoothstep(.0,.85,n.y);
+          float wall=ends*max(-n.x,0.)*.19*(1.-smoothstep(.04,.174,y));
+          rgb+=zoneOn[0]*vec3(1.,.51,.185)*(1.35-.43*daylight)*sqrt(albedo)*(pool+wall);
         }
         // Gentle highlight compression on matte materials. Light sources
         // retain the brighter range needed by the lens diffusion pass.

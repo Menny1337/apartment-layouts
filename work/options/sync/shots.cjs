@@ -13,6 +13,7 @@ const alt={...common,Living:[-.88,1.5,-.32,-.147,'Gold'],Lounge:[-.99,4.95,-1.9,
  Entry:[-2.012,-2.245,1.29,-.18],Evening:[-1.14,2.45,-.78,-.255,'Night']};
 (async()=>{const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 try{for(const [i,f] of ['O','A','B'].entries()){
+if(process.argv[2]&&process.argv[2]!==f)continue;
 const p=await b.newPage({viewport:{width:1440,height:960}});p.on('pageerror',e=>console.error(e.message));
 await p.goto(require('node:url').pathToFileURL(path.resolve('testsite/Apartment.html')).href);await p.waitForFunction(()=>window.ready);
 const click=id=>p.evaluate(id=>document.getElementById(id).click(),id);
@@ -27,6 +28,14 @@ if(!pose.open||Math.hypot(x-pose.wx,y-pose.wy)>.1)console.log(f,key,pose.open,po
 data[key]=[pose.wx,pose.wy,h,t,light,pose.walkRoom];
 await p.waitForTimeout(key==='Corner'?1450:160);
 const img=await p.evaluate(()=>document.querySelector('#stage>canvas').toDataURL('image/jpeg',.855).split(',')[1]);fs.writeFileSync('sync/'+f+'/'+key+'.jpg',Buffer.from(img,'base64'));
+}
+if(i===2){
+ await click('walkExit');await click('exercise');await click('four');await click('walk');await click('walkNight');
+ const pose=await p.evaluate(()=>{walkTest.sofaView(1);return walkTest.state});
+ data.Sofa=[pose.wx,pose.wy,pose.heading,pose.pitch,'Night',0];
+ await p.waitForTimeout(450);
+ const img=await p.evaluate(()=>document.querySelector('#stage>canvas').toDataURL('image/jpeg',.91).split(',')[1]);
+ fs.writeFileSync('sync/B/Sofa.jpg',Buffer.from(img,'base64'))
 }
 fs.writeFileSync('sync/'+f+'.json',JSON.stringify(data));await p.close();console.log(f,'done')
 }}finally{await b.close()}})()

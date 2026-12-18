@@ -122,7 +122,7 @@ function roomDetails(group,name,full,ox,oy){
  const targets=['Record cabinet','Media console','Computer desk','Corner base','Kitchen counter','Oven stack','Microwave niche','Entry storage'];
  if(!targets.includes(name))return;
  const showHigh=full||kShow();
- const key=name+(full?'full':showHigh?'kit':'cut');
+ const key=(model===studio?'studio:':'')+name+(full?'full':showHigh?'kit':'cut');
  if(detailMeshes.has(key)){
   for(const m of detailMeshes.get(key))group.add(m.clone());
   return
@@ -159,7 +159,57 @@ function roomDetails(group,name,full,ox,oy){
   face.quaternion.copy(q).multiply(qFace)
  }
 
- if(name==='Record cabinet'){
+ if(name==='Record cabinet'&&model===studio&&showHigh){
+  function ledge(y,z,w){
+   box(-.212,y,z-.032,.244,w,.032,'794931',.003);
+   box(-.214,y,z-.034,.23,w-.024,.005,'513425',.001)
+  }
+  function pot(y,z,s,color,trailing=false){
+   const x=-.222,top=z+s*.88;
+   cyl(x,y,z,.39*s,.88*s,color,.5*s);
+   cyl(x,y,top-.015,.507*s,.014,color);
+   cyl(x,y,top-.005,.456*s,.006,'372821');
+   const greens=['354923','627b3e','52713a','405d30','859452'];
+   function leaf(cx,cy,cz,len,width,a,tilt,k){
+    const geo=new T.PlaneGeometry(1,1,4,8),p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+     const u=p.getX(i)*2,v=p.getY(i)+.5;
+     const r=width*Math.pow(Math.max(0,Math.sin(Math.PI*v)),.77)*(1.2-.5*v);
+     p.setXYZ(i,u*r,len*v,.28*r*Math.abs(u)-len*.38*v*v);
+    }
+    geo.computeVertexNormals();
+    const m=place(geo,pt(cx,cy,cz),greens[k%5]);
+    m.rotation.order='YXZ';m.rotation.y=a;m.rotation.x=tilt;m.rotation.z=.23*Math.sin(k*5);
+    const rev=geo.clone(),ix=rev.index.array;
+    for(let j=0;j<ix.length;j+=3)[ix[j],ix[j+1]]=[ix[j+1],ix[j]];
+    rev.computeVertexNormals();
+    place(rev,m.position,greens[(k+3)%5]).rotation.copy(m.rotation)
+   }
+   for(let i=0;i<27;i++){
+    const a=i*2.4,r=s*(.36+.42*(i%4)/3),h=s*(.22+.13*(i%7));
+    const X=x+Math.sin(a)*r,Y=y-Math.cos(a)*r;
+    cord([[x,y,top],[x+.4*(X-x),y+.4*(Y-y),top+h*.82],[X,Y,top+h]],.0018,'4a602c');
+    leaf(X,Y,top+h,s*(.64+.32*Math.sin(i*5)),s*.2,a,.25+(i%5)*.31,i)
+   }
+   if(trailing)for(let k=0;k<4;k++){
+    const pts=[[x,y,top],[-.332,y+(k-1.5)*.042,top-.045]];
+    for(let j=0;j<8+(k*3)%7;j++){
+     const Y=y+(k-1.5)*.052+.028*Math.sin(j*.64+k),Z=z+.038-j*.034;
+     pts.push([-.35,Y,Z]);
+     leaf(-.35,Y,Z,.089,.032,-1.52+.48*Math.sin(j),2.75,j+k)
+    }
+    cord(pts,.002,'465631')
+   }
+  }
+  function books(y,z){
+   ['c9bca5','49322a','a06b4c','e7e0ce'].forEach((c,i)=>box(-.22,y,z+i*.026,.17,.264-i*.011,.025,c,.002,.04*Math.sin(3*i)));
+  }
+   ledge(6.02,1.79,1.13);ledge(5.75,1.16,1.05);
+   pot(6.42,1.79,.155,'d8d0be',true);books(5.68,1.79);
+   pot(5.72,1.894,.1,'393431');pot(5.405,1.16,.186,'a96847');
+   books(6.035,1.16);
+ }
+ if(name==='Record cabinet'&&model===existing){
   tiltedCanvas(-.124,6.050,.534,.024,.458,.878,.055,pulpArtMat());
   tiltedCanvas(-.140,5.572,.534,.022,.432,.478,.06,sunsetArtMat());
   // Hinged acrylic dust cover & vinyl LP sleeve resting on the turntable
