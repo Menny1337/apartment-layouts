@@ -9,6 +9,7 @@ __pycache__/
 *.key
 *.log
 *.glb
+!work/options/avatar.glb
 *.blend*
 *.mp4
 *.mov

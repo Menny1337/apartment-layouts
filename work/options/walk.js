@@ -2,6 +2,7 @@
 // X and Y below are apartment metres. North on the map is negative Three.js Z.
 const walkCam=new T.PerspectiveCamera(67,1,.025,36);
 import {Reflector} from 'three/addons/objects/Reflector.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 // Keep mirrors on a camera-only layer to avoid a recursive chain of mirror passes.
 walkCam.layers.enable(1);
 function addMirror(view,mesh){
@@ -15,8 +16,9 @@ function addMirror(view,mesh){
  }[name];
  if(!config)return;
  const [w,h,angle,off,round]=config;
+ const phone=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
  const geom=own(round?new T.CircleGeometry(w*.5,80):new T.PlaneGeometry(w,h));
- const mirror=own(new Reflector(geom,{color:0xb7bbbf,textureWidth:704,textureHeight:512,multisample:0}));
+ const mirror=own(new Reflector(geom,{color:0xb7bbbf,textureWidth:phone?768:1408,textureHeight:phone?576:1024,multisample:phone?0:Math.min(2,r.capabilities.maxSamples)}));
  mirror.getRenderTarget().texture.type=T.UnsignedByteType;
  mirror.layers.set(1);
  mirror.position.setFromMatrixPosition(mesh.matrixWorld);
@@ -35,7 +37,7 @@ function freeWalk(){
  clockFaces.delete('tv');clockFaces.delete('bedside');
  stopGarden();
  for(const res of walkOwned)res.dispose();
- walkOwned.length=0;walkDoors.length=0;walkSwitches.length=0;clearWalkInteractives();walkScene=null;nav=null
+ walkOwned.length=0;walkDoors.length=0;walkSwitches.length=0;clearWalkInteractives();clearWalkBody();walkScene=null;nav=null
 }
 const places=[
  [-1.04,1.04,-1.46,4.82,-.14],[-1.94,-2.52,-.14,-1.39,-.17],
@@ -216,14 +218,15 @@ function interior(source){
  sun.uniforms.contactField={value:contactField.finish()};
  const finishes=new Map();
  function finish(m,dynamic=false){
-  const key=(m.map?m.map.uuid:m.transparent?'glass':'plain')+(dynamic?'_dyn':'');
+  const key=(m.map?m.map.uuid:m.transparent?'glass':'plain')+(m.normalMap?'_n'+m.normalMap.uuid:'')+(dynamic?'_dyn':'');
   if(finishes.has(key))return finishes.get(key);
   const defs=dynamic?{DYNAMIC:1}:{};
   if(m.map===images.limestone||m.map===images.floor){defs.SAMPLED=1;defs.PORCELAIN=1}
   else if(m.map){defs.SAMPLED=1}
   else if(m.transparent){defs.GLAZING=1}
+  if(m.normalMap)defs.NORMALMAP=1;
   const surf=own(new T.ShaderMaterial({
-   uniforms:{...sun.uniforms,volume:{value:occupancy},videoSample:{value:m.map||null},repeatUV:{value:m.map?.repeat},offsetUV:{value:m.map?.offset}},
+   uniforms:{...sun.uniforms,volume:{value:occupancy},videoSample:{value:m.map||null},normalSample:{value:m.normalMap||null},repeatUV:{value:m.map?.repeat||new T.Vector2(1,1)},offsetUV:{value:m.map?.offset||new T.Vector2()}},
    defines:defs,
    transparent:m.transparent,depthWrite:!m.transparent,
    vertexShader:`
@@ -232,11 +235,19 @@ function interior(source){
     attribute vec3 finishInfo;
     varying vec3 P,N,C,F;
     varying vec2 UV;
+    #ifdef DYNAMIC
+     #include <skinning_pars_vertex>
+    #endif
     void main(){
      C=tint;F=finishInfo;UV=uv;
      #ifdef DYNAMIC
-      vec4 wp=modelMatrix*vec4(position,1.);
-      P=wp.xyz;N=normalize(mat3(modelMatrix)*normal);
+      vec3 objectNormal=normal;
+      vec3 transformed=position;
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <skinning_vertex>
+      vec4 wp=modelMatrix*vec4(transformed,1.);
+      P=wp.xyz;N=normalize(mat3(modelMatrix)*objectNormal);
       gl_Position=projectionMatrix*viewMatrix*wp;
      #else
       P=position;N=normal;
@@ -257,6 +268,9 @@ function interior(source){
     #ifdef SAMPLED
      uniform sampler2D videoSample;
      uniform vec2 repeatUV,offsetUV;
+    #endif
+    #ifdef NORMALMAP
+     uniform sampler2D normalSample;
     #endif
     varying vec3 P,N,C,F;
     varying vec2 UV;
@@ -326,7 +340,7 @@ function interior(source){
   }
  }
  view.userData.sunAngle=()=>sun.bake(shell);
- view.userData.sunAngle();buildWalkDoors(view,doorGroups,finish,own);buildWalkInteractives(view,{deskLight,fanBlades,showerDoorMeshes,tvScreenBox,acBoxes,stereo:source.getObjectByName('Record cabinet')},finish,own);addOutside(view);tileReflections(view,source);
+ view.userData.sunAngle();buildWalkDoors(view,doorGroups,finish,own);buildWalkInteractives(view,{deskLight,fanBlades,showerDoorMeshes,tvScreenBox,acBoxes,stereo:source.getObjectByName('Record cabinet')},finish,own);addOutside(view);tileReflections(view,source);buildWalkBody(view,finish,own);
  view.userData.draw=createWalkLens();return view
 }
 // Idle animation runs only while the living window intersects the camera.
@@ -392,6 +406,7 @@ function walkDraw(){
  const fov=seated?Math.max(standingFov,Math.min(102,360/Math.PI*Math.atan(.495/walkCam.aspect))):standingFov;
  if(walkCam.fov!==fov){walkCam.fov=fov;walkCam.updateProjectionMatrix()}
  walkCam.position.set(wx,seated?walkScene.userData.sofa.y:1.58,-wy);walkCam.rotation.set(pitch,-heading,0,'YXZ');
+ syncWalkBody();
  walkScene.userData.court.visible=wy<.3;
  walkScene.userData.street.visible=wx<.13||wy<.98;
  walkScene.background.setHex(daylight.value?0xe9eff4:0x1d2c45);
@@ -424,7 +439,7 @@ function jump(id){
  if(point){
   [wx,wy]=point;pitch=tilt;heading=Math.atan2(tx-wx,ty-wy)
  }
- walkRoom=-1;walkDraw()
+ walkRoom=-1;syncWalkBody(true);walkDraw()
 }
 function walkBuild(keep=false){
  const keepSeat=keep&&seated;
@@ -457,7 +472,7 @@ function enterWalk(directLink=false){
 function stopMove(){
  held.clear();look=thumb=null;stickX=stickY=0;
  stick.lastElementChild.style.transform='';
- cancelAnimationFrame(walkTick);walkTick=walkTime=0
+ cancelAnimationFrame(walkTick);walkTick=walkTime=0;syncWalkBody(true)
 }
 function exitWalk(){
  if(!walking)return;
@@ -498,9 +513,12 @@ function tick(t){
    if(slideX!==wx&&walkOk(slideX,wy))wx=slideX
   }
  }
- walkAudio.stepDist(Math.hypot(wx-ox,wy-oy),dt);
+ const moved=Math.hypot(wx-ox,wy-oy),fwdDot=(wx-ox)*Math.sin(heading)+(wy-oy)*Math.cos(heading);
+ const sideDot=(wx-ox)*Math.cos(heading)-(wy-oy)*Math.sin(heading);
+ walkAudio.stepDist(moved,dt);
+ const bodyMoving=stepWalkBody(dt,moved,fwdDot,sideDot);
  walkDraw();
- if(doorsMoving||interMoving||held.size>Number(held.has('ShiftLeft'))+Number(held.has('ShiftRight'))||stickX||stickY)walkTick=requestAnimationFrame(tick);else walkTime=0
+ if(doorsMoving||interMoving||bodyMoving||held.size>Number(held.has('ShiftLeft'))+Number(held.has('ShiftRight'))||stickX||stickY)walkTick=requestAnimationFrame(tick);else walkTime=0
 }
 function updateWalk(){if(!walkTick)walkTick=requestAnimationFrame(tick)}
 const keys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyR','KeyF','ShiftLeft','ShiftRight']);

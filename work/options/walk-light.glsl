@@ -124,6 +124,20 @@
          albedo*=texture2D(videoSample,UV*repeatUV+offsetUV).rgb;
          if(abs(F.z-49.)<.5)albedo=vec3(dot(albedo,vec3(.30,.59,.11)))*5.2;
         #endif
+        #ifdef NORMALMAP
+         vec2 nUV=UV*repeatUV+offsetUV;
+         vec3 dp1=dFdx(P),dp2=dFdy(P);
+         vec2 duv1=dFdx(nUV),duv2=dFdy(nUV);
+         vec3 dp2perp=cross(dp2,n),dp1perp=cross(n,dp1);
+         vec3 T=dp2perp*duv1.x+dp1perp*duv2.x;
+         vec3 B=dp2perp*duv1.y+dp1perp*duv2.y;
+         float maxLen=max(dot(T,T),dot(B,B));
+         if(maxLen>1e-12){
+           float invmax=inversesqrt(maxLen);
+           vec3 mapN=(texture2D(normalSample,nUV).xyz*2.-1.)*vec3(.78,.78,1.);
+           n=normalize(mat3(T*invmax,B*invmax,n)*mapN);
+         }
+        #endif
         float tileGroove=0.;
         #ifdef PORCELAIN
           if(abs(n.y)>.9){
