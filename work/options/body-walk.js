@@ -27,35 +27,42 @@ function sculptWalkHead(geo){
 
   // Jaw, cheeks and chin.
   let dx=-.155*x*face+.18*x*jaw*bell(x/41);
-  dx+=.052*x*bell((y-1606)/51)*ramp(9,54,z);
-  let dy=front*(-8.6*bell((y-1592)/61)-1.5*jaw*bell((w-26)/15));
-  dx+=.063*x*front*bell((y-1579)/20)*bell((w-22)/22);
-  let dz=4*jaw-3*front*bell((w-48)/19)*bell((y-1630)/32);
-  dz+=front*bell((y-1661)/18)*bell((w-36)/22)*1.1;
+  // Ease the uniform squeeze through the temples and cheekbones.
+  dx+=.035*x*bell((y-1674)/78)*ramp(36,65,w)*(1-ramp(72,88,w));
+  dx+=.071*x*bell((y-1606)/51)*ramp(9,54,z);
+  let dy=front*(-4.2*bell((y-1592)/61)-1.5*jaw*bell((w-26)/15));
+  dx+=.098*x*front*bell((y-1579)/20)*bell((w-22)/22);
+  let dz=4*jaw-1.5*front*bell((w-48)/19)*bell((y-1630)/32);
+  dz+=front*bell((y-1661)/18)*bell((w-36)/22)*2.2;
 
   // Keep the earlobes close to the jaw while flaring the upper ear.
   const lobe=ramp(64,77,w)*bell((z-23)/26)*bell((y-1642)/28);
-  dx+=side*(ear*(8-1.8*ramp(1660,1682,y))+lobe*3);
-  dy+=ear*(8-side*1.3)+lobe*1.5;
+  dx+=side*(ear*(8-.6*ramp(1660,1682,y))+lobe*3);
+  dy+=ear*(12-side*1.3)+lobe*1.5;
 
-  // Lift the upper lids with the eyes. Keep the slight difference in brow height.
-  dx+=side*eye*(5.15+.38*(w-34));
-  dy+=eye*((y-1685)*.122+1.27*bell((y-1689)/5)-.75-.5*side);
-  dy+=brow*(.5+3*ramp(14,44,w)-3.2*bell((w-18)/18)-1.8*bell((w-46)/15));
+  // Open the lids slightly. Keep the slight difference in brow height.
+  dx+=side*eye*(7.6+.29*(w-34));
+  dy+=eye*((y-1685)*.14+1.42*bell((y-1689)/5)-.75-.5*side);
+  dy+=brow*(.2+3.6*ramp(14,44,w)+1.1*bell((w-18)/18)-1.8*bell((w-46)/15));
   dy+=brow*((1-side)*.65*bell((w-43)/11)-(1+side)*.725);
   dz-=brow+1.4*eye;
 
   // A relaxed closed smile with a slight lift at the corners.
+  // Spread the closure across the vermilion so its slope never folds the lip.
   const lips=front*bell(x/29)*bell((y-1615)/7);
-  dx+=side*corner*1.2;
-  dy+=corner*(5.25+x*.038)-lips*1.35*Math.tanh((y-1614.7)*2);
+  dx+=side*corner*2.1;
+  dy+=corner*(5.6+x*.018)-lips*1.35*Math.tanh((y-1615.6)/2.6);
+
+  // Carry the slight smile into the cheeks and lower lids.
+  dy+=front*bell(x/22)*bell((y-1605)/9)*2.2;
+  dy+=front*bell((w-40)/23)*bell((y-1650)/25)*1.45;
 
   // Shape the nostril wings independently of the bridge and round the tip.
-  dx+=.20*x*nose+front*bell((y-1636)/55)*bell(x/40)*1.7;
+  dx+=.14*x*nose+front*bell((y-1636)/55)*bell(x/40)*1.7;
   dx+=side*front*(2.6*bell((w-15)/9)*bell((y-1639)/12)
                  +1.7*bell((w-19)/7)*bell((y-1635)/10));
-  dy-=nose*1.6+1.2*front*bell(x/9)*bell((y-1634)/7);
-  dz+=nose*(2.8-2.45*bell(x/8));
+  dy-=nose*5.7+1.2*front*bell(x/9)*bell((y-1634)/7);
+  dz+=nose*(2.5-3.25*bell(x/8));
 
   // Taper the nape into the neck below the occipital ridge.
   dz+=5.5*bell((y-1627)/37)*(1-ramp(-35,17,z));
@@ -63,7 +70,7 @@ function sculptWalkHead(geo){
 
   // Short faded sides and a swept, slightly asymmetric wave over the forehead.
   dx+=crown*(-.03*x+2);
-  dx+=side*ramp(42,76,w)*ramp(1672,1738,y)*bell((y-1749)/57)*(1+8*ramp(-12,44,z));
+  dx+=side*ramp(42,76,w)*ramp(1672,1738,y)*bell((y-1749)/57)*(1+10*ramp(-12,44,z));
   dy+=crown*(-17+.08*x)+front*bell((y-1754)/23)*7;
   dz-=crown*front*3;
   return new T.Vector3(x+dx,y+dy,z+dz);
@@ -78,8 +85,15 @@ function sculptWalkHead(geo){
   const u0=134/512,v0=478/512;
   const du=uv.getX(i)-u0,dv=uv.getY(i)-v0;
   const eyeball=y>1650&&Math.hypot(du,dv)<.085;
+  // Align the painted mouth crease (atlas row 210) with the closed
+  // lip seam (206.6), fading into the surrounding skin before the beard.
+  const col=uv.getX(i)*512-256,row=uv.getY(i)*512;
+  if(Math.abs(col)<38&&Math.abs(row-207)<22){
+   const weight=bell((row-207)/9)*(1-ramp(18,31,Math.abs(col)));
+   uv.setY(i,(row+3.1*weight)/512);
+  }
   if(eyeball){
-   uv.setXY(i,u0+du*.99+Math.sign(x)*1.65/512,v0+dv*.96-.04/512);
+   uv.setXY(i,u0+du*.99+Math.sign(x)*2.55/512,v0+dv*.96-.04/512);
   }
   // Transform authored normals with the local slope of the deformation.
   jacobian.makeBasis(shape(x+.1,y,z).sub(v),shape(x,y+.1,z).sub(v),shape(x,y,z+.1).sub(v));
@@ -198,11 +212,11 @@ function buildWalkBody(view,finishFn,ownFn){
   const sections=[
    // centre height, depth, width, temple height, temple depth, sweep
    [1749,103,56,1733,45,0],
-   [1768,124,64,1758,32,0],
-   [1787,124,75,1752,36,-5],
-   [1801,109,82,1750,38,-5],
-   [1806,77,82,1750,26,-4],
-   [1804,44,81,1747,14,-4],
+   [1766,119,62,1758,32,0],
+   [1789,124,74,1752,36,-5],
+   [1803,111,81,1750,38,-5],
+   [1809,80,83,1750,26,-4],
+   [1810,44,82,1747,14,-4],
    [1796, 9,78,1746,-3,-3],
    [1781,-24,71,1742,-18,0],
    [1756,-52,51,1730,-28,0],
@@ -218,12 +232,15 @@ function buildWalkBody(view,finishFn,ownFn){
     const c=sections[i+1][k],d=sections[Math.min(i+2,sections.length-1)][k];
     return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
    }
-   const s=sin(PI*u*.5),edge=s*s*s*s;
+   const s=sin(PI*u*.5),edge=s*s*(.51+.49*s*s);
    const wave=sin(20*u+12*t)+.53*cos(37*u+6*t);
    const rise=sin(PI*t);
    const h=value(0),depth=value(1);
    const x=s*value(2)+value(5)+2*rise-21*s*pow(s,12)+rise*(1-edge)*wave*.56;
-   const y=h+(value(3)-h)*edge+rise*(wave*1.60-7*s-4*s*s);
+   // Roll the leading edge into the temples and break up the straight root line.
+   const forelock=Math.exp(-((t-.12)**2)/.025);
+   const contour=forelock*(1.4*wave-4*s*s-1.6*s);
+   const y=h+contour+(value(3)-h)*edge+rise*(wave*1.18-12*s-2*s*s);
    const z=depth+1.2*wave*Math.exp(-((t-.105)**2)/.009)+(value(4)-depth)*(1-cos(PI*u*.5))
            -Math.exp(-((t-.10)**2)/.02)*6*s*s;
    const a=PI*(t*1.26+.015);
@@ -261,8 +278,8 @@ function buildWalkBody(view,finishFn,ownFn){
    const end=fine ? .18+random()*.29 : .47+random()*.39;
    const height=fine?2.8+random()*4:1+random()*2.5+(random()<.07?4:0);
    const width=.07+.12*random();
-   const silver=random()<.048+.14*u0*u0;
-   const tone=silver ? .067+random()*.075 : .005+.048*random();
+   const silver=random()<.094+.24*u0*u0;
+   const tone=silver ? .062+random()*.060 : .005+.048*random();
    const segments=fine?10:15;
    for(let k=0;k<=segments;k++){
     const w=k/segments,t=start+w*(end-start);
@@ -270,7 +287,7 @@ function buildWalkBody(view,finishFn,ownFn){
     const u=u0+bend*(.041*sin(phase+6*w)-(fine ? .220 : .31)*(1-u0*u0));
     const d=height*bend+.72*sin(phase+10*w)-.55;
     const p=curve(u,t,d);
-    const half=width*(.07+.93*bend);
+    const half=width*(silver ? 1.35 : 1)*(.07+.93*bend);
     const tint=tone*(.50+.50*bend);
     vertex([p[0]-half,p[1]-u*half,p[2]],tint);
     vertex([p[0]+half,p[1]+u*half,p[2]],tint);

@@ -127,10 +127,10 @@
           vec2 hairUV=vec2(351.+abs(across)*153.,397.+106.*(.5+.5*cos(6.2831853*along)))/512.;
           vec3 fibres=texture2D(videoSample,hairUV).rgb;
           if(UV.y<1.1){
-            float base=smoothstep(.09,.23,UV.y)+.35*abs(UV.x);
+            float base=smoothstep(.035,.24,UV.y)+.35*abs(UV.x);
             fibres/=1.+3.3*max(fibres.r-.035,0.);
             fibres*=1.-.25*smoothstep(.25,.58,abs(UV.x))*(1.-smoothstep(.22,.56,along));
-            albedo*=mix(vec3(.009,.006,.005),fibres,min(base,1.));
+            albedo*=mix(vec3(.014,.009,.007),fibres,min(base,1.));
           }
          #else
           albedo*=texture2D(videoSample,UV*repeatUV+offsetUV).rgb;
@@ -143,7 +143,7 @@
            // Dim the longest silver strands as they meet the close cut.
            float tips=smoothstep(61.,85.,scalp.x)*(1.-smoothstep(134.,164.,scalp.x))
                      *smoothstep(47.,71.,scalp.y)*(1.-smoothstep(103.,132.,scalp.y));
-           albedo*=1.-tips*.56
+           albedo*=1.-tips*.25
                       *(1.-smoothstep(.032,.179,albedo.r-albedo.b));
            float temple=smoothstep(65.,85.,scalp.x-17.*smoothstep(103.,164.,scalp.y));
            float border=165.+62.*smoothstep(131.,175.,scalp.x);
@@ -156,15 +156,15 @@
            coverage=mix(coverage,1.,1.-smoothstep(.42,1.,aboveEar));
            vec2 sampleUV=vec2(256.+sign(UV.x-.5)*(130.+.42*scalp.x),250.+.50*(scalp.y-165.))/512.;
            vec3 baseSkin=texture2D(videoSample,sampleUV).rgb;
-           vec3 shaved=mix(vec3(.17,.095,.073),.52*baseSkin+vec3(.195,.081,.050),fade);
+           vec3 shaved=mix(vec3(.17,.095,.073),.52*baseSkin+vec3(.162,.082,.061),fade);
            shaved*=.89+.14*grain;
            float sideburn=(1.-smoothstep(1.,15.,abs(scalp.x-103.)))*smoothstep(132.,177.,scalp.y);
            shaved*=1.-sideburn*.48;
            shaved*=1.-.24*(1.-smoothstep(.06,1.2,aboveEar));
            float neck=smoothstep(133.,192.,scalp.x);
-           shaved*=mix(vec3(1.),vec3(1.07,.94,.91),neck);
-           shaved=mix(shaved,baseSkin,.68*neck*smoothstep(169.,228.,scalp.y));
-           albedo=mix(albedo,shaved,mask*fade*coverage);
+           shaved*=mix(vec3(1.),vec3(1.02,.97,.96),neck);
+           shaved=mix(shaved,baseSkin,.68*neck*smoothstep(156.,235.,scalp.y));
+           albedo=mix(albedo,shaved,mask*fade*coverage*.94);
           #endif
          #endif
          if(abs(F.z-49.)<.5)albedo=vec3(dot(albedo,vec3(.30,.59,.11)))*5.2;
@@ -811,25 +811,27 @@
           float sideFade=1.-.65*smoothstep(.41,.7,abs(UV.x));
           rgb*=.78+.22*root;
           rgb+=min(indirect+direct,vec3(1.5))*root*sideFade*
-               (vec3(.023)*fibreSpec+vec3(.012,.008,.005)*warmLobe);
+               (vec3(.035)*fibreSpec+vec3(.018,.013,.009)*warmLobe);
         #endif
         #ifdef AVATAR_FACE
           // Use the light falling on the surface, independent of the dark
           // colour of the brows and pupils. All masks use head-atlas units.
           float level=clamp(dot(direct+indirect,vec3(.3333)),0.,1.4);
           vec2 faceUV=UV*512.;
+          // The closed mouth occludes direct light on the inner lip and teeth.
+          if(faceUV.x<90. && faceUV.y>360.)rgb*=.12;
           vec2 f=vec2(abs(faceUV.x-256.),faceUV.y);
           if(UV.y>.84 && UV.x>.2 && UV.x<.36){
             vec2 eye=(faceUV-vec2(134.6,479.3))/8.4;
             float rim=smoothstep(.74,1.20,length(eye));
             float outer=smoothstep(.84,1.92,abs(eye.x));
             float shade=smoothstep(-.66,.19,eye.y+.075*eye.x*eye.x);
-            vec3 white=mix(vec3(.55,.48,.43),vec3(1.29,1.21,1.10),shade);
+            vec3 white=mix(vec3(.55,.48,.43),vec3(1.38,1.35,1.30),shade);
             white*=mix(vec3(1.),vec3(.45,.3,.24),outer);
-            rgb*=mix(vec3(.92,.87,.8),white,rim);
+            rgb*=mix(vec3(.86,.84,.80),white,rim);
             rgb+=vec3(.009,.007,.006)*rim*level*(1.-outer);
-            float cornea=pow(clamp(dot(n,normalize(v+vec3(-.15,.31,0.))),0.,1.),510.);
-            rgb+=level*vec3(.09,.089,.082)*cornea;
+            float cornea=pow(clamp(dot(n,normalize(v+vec3(-.15,.31,0.))),0.,1.),265.);
+            rgb+=level*vec3(.16,.16,.15)*cornea;
           }else{
             float skin=smoothstep(.038,.23,albedo.r-albedo.b);
             float Tzone=1.-smoothstep(9.,25.,f.x);
@@ -839,17 +841,28 @@
             float gloss=mix(.16,.78,max(Tzone,lip));
             float spec=pow(highlight,mix(18.,62.,gloss))*(.029+.044*gloss);
             float wrap=.55+.45*dot(normalize(N),v);
-            vec3 bounce=albedo*vec3(.26,.235,.21)*wrap;
+            vec3 bounce=albedo*vec3(.23,.24,.26)*wrap;
             rgb+=level*skin*(bounce+vec3(spec));
+            // Contact shadow where the lip edges meet.
+            float seam=1.-smoothstep(.25,1.6,abs(f.y-209.7));
+            rgb*=1.-.52*seam*(1.-smoothstep(19.,27.,f.x));
+            // Soften the warm cast of the diffuse atlas above the neckline.
+            float complexion=skin*(1.-smoothstep(242.,326.,f.y));
+            rgb=mix(rgb,vec3(dot(rgb,vec3(.30,.59,.11))),.075*complexion);
             float beard=smoothstep(180.,230.,f.y+f.x*.35)
                        *(1.-smoothstep(245.,278.,f.y+.36*f.x))
                        *smoothstep(29.,55.,f.x)*(1.-smoothstep(88.,110.,f.x));
             float stubble=hash(vec3(floor(faceUV*1.8),1.));
-            rgb*=1.-beard*(.05+.19*stubble);
+            // Keep the denser chin and soften the transition into cheek stubble.
+            float trim=smoothstep(181.,205.,f.y+.33*f.x)
+                      *(1.-smoothstep(221.,254.,f.y+.17*f.x))
+                      *(1.-smoothstep(82.,111.,f.x))*(1.-lip);
+            rgb*=1.-beard*(.02+.12*stubble);
+            rgb+=level*trim*vec3(.026,.016,.010)*(.5+stubble);
             float lowerLid=length((f-vec2(36.,156.))/vec2(24.,13.));
             float socket=length((f-vec2(24.,139.))/vec2(26.,10.));
-            rgb+=level*vec3(.044,.029,.020)*((1.-smoothstep(.12,1.35,lowerLid))+
-                        .68*(1.-smoothstep(.25,1.25,socket)));
+            rgb+=level*vec3(.082,.055,.041)*((1.-smoothstep(.12,1.35,lowerLid))+
+                        .90*(1.-smoothstep(.25,1.25,socket)));
           }
         #endif
         rgb=film(rgb);
