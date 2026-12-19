@@ -25,6 +25,7 @@ if args.gallery or args.test:
     if args.test:
         run("node", "seals/test.cjs")
         run("node", "sofa-test.cjs")
+        run("node", "verify_body.cjs")
     if args.gallery:
         run("node", "sync/shots.cjs")
 run(sys.executable, "web.py", "--preview")

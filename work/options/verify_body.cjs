@@ -42,6 +42,17 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    assert.equal(info.reflectorsWithLayer2,info.reflectorCount,label+': all reflectors must enable layer 2');
    assert.equal(info.headLayer,4,label+': head must be strictly on layer 2 (mask=4)');
    assert(info.boneCount>=22,label+': expected >=22 bound bones (18 body + 4 eyelid), got '+info.boneCount);
+   const hair=await p.evaluate(()=>{
+    const root=walkTest.bodyRoot,hair=root.getObjectByName('Swept hair');
+    const head=root.getObjectByName('AvatarHead');
+    if(!hair||!head)return false;
+    const {position,normal,uv}=hair.geometry.attributes;
+    return hair.layers.mask===head.layers.mask && hair.parent.isBone &&
+     head.skeleton.bones.includes(hair.parent) &&
+     [position,normal,uv].every(a=>a.count===position.count&&a.array.every(Number.isFinite)) &&
+     hair.geometry.index.array.every(i=>i<position.count);
+   });
+   assert(hair,label+': expected finite hair geometry bound to the reflection-only head');
    return info;
   }
 
@@ -132,6 +143,48 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await p.screenshot({path:'testsite/body-vanity-blink.png',clip:{x:490,y:240,width:300,height:360}});
   await p.evaluate(()=>walkTest.bodyRoot.userData.setBlink(null));
 
+  // Use the vanity's actual reflected camera. A blink value of 1 alone
+  // cannot catch an iris protruding through a reshaped eyelid.
+  async function visibleIrises(blink){
+   return p.evaluate(blink=>{
+    const w=walkTest,root=w.bodyRoot;
+    root.userData.setBlink(blink);
+    w.pose(2.56,.72,Math.PI,.065);
+    const mirror=root.parent.children.find(o=>o.userData.mirrorPixels&&
+     Math.abs(o.position.x-2.57)<.1&&Math.abs(o.position.z)<.1);
+    const head=root.getObjectByName('AvatarHead');
+    const uv=head.geometry.getAttribute('uv');
+    const ray=w.avatarRay;
+    ray.layers.set(2);
+    // Both eyes share one UV island. Aim inside the nearest triangle
+    // to each pupil centre to avoid ambiguous hits along a shared edge.
+    const index=head.geometry.index,position=head.geometry.attributes.position;
+    const pupils=[null,null];
+    for(let i=0;i<index.count;i+=3){
+     const a=index.getX(i);
+     if(uv.getY(a)<.84)continue;
+     const b=index.getX(i+1),c=index.getX(i+2);
+     const x=(uv.getX(a)+uv.getX(b)+uv.getX(c))*512/3;
+     const y=(uv.getY(a)+uv.getY(b)+uv.getY(c))*512/3;
+     const d=Math.hypot(x-134.6,y-479.3),side=position.getX(a)>0?1:0;
+     if(d>6||(pupils[side]&&d>=pupils[side].d))continue;
+     const point=k=>head.getVertexPosition(k,head.position.clone());
+     pupils[side]={d,v:point(a).add(point(b)).add(point(c)).multiplyScalar(1/3)};
+    }
+    if(!pupils.every(Boolean))throw Error('Missing iris in the head atlas');
+    return pupils.map(({v})=>{
+     const origin=mirror.camera.position;
+     ray.set(origin,head.localToWorld(v).sub(origin).normalize());
+     const [hit]=ray.intersectObject(head,false);
+     if(!hit)throw Error('Mirror sightline missed the head');
+     return hit.uv.y>.84;
+    });
+   },blink);
+  }
+  assert.deepEqual(await visibleIrises(0),[true,true],'both pupils must be visible');
+  assert.deepEqual(await visibleIrises(1),[false,false],'closed lids must cover both pupils');
+  await p.evaluate(()=>walkTest.bodyRoot.userData.setBlink(null));
+
   // 2. Angled mirror (full body, Original bedroom — stand along its reflection normal)
   const angCandidates=[[2.85,3.95],[2.65,4.15],[2.95,4.35],[2.45,3.60],[2.35,4.30]];
   const angPos=await p.evaluate(cands=>{
@@ -143,7 +196,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    return w.nav.nearest(2.8,4.0,1.2);
   },angCandidates);
   const angH=Math.atan2(3.36-angPos[0],3.225-angPos[1]);
-  try{await diffWithHidden([angPos[0],angPos[1],angH,-0.22],'angled-mirror','body-angled.png')}catch(e){console.log(e.message)}
+  await diffWithHidden([angPos[0],angPos[1],angH,-0.22],'angled-mirror','body-angled.png');
 
   // 2b. First-person look-down
   await diffWithHidden([-1.04,1.04,0,-1.35],'look-down','body-lookdown.png');
@@ -349,6 +402,18 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await p.waitForTimeout(200);
   const doorAfter=await p.evaluate(()=>walkTest.doors.map(d=>d.open));
   console.log('door toggle ok:',doorBefore,'->',doorAfter);
+  // A portrait phone needs a tall mirror texture even after rotation.
+  for(const [width,height] of [[390,844],[844,390],[1280,840]]){
+   await p.setViewportSize({width,height});
+   await waitFrames(3);
+   const ratios=await p.evaluate(()=>walkTest.bodyRoot.parent.children
+    .filter(o=>o.userData.mirrorPixels).map(o=>{
+     const target=o.getRenderTarget();
+     return target.width/target.height;
+    }));
+   assert(ratios.length&&ratios.every(r=>Math.abs(r-width/height)<.01),
+    'mirror targets should follow the viewport aspect ratio');
+  }
 
   console.log('Errors:',errors);
   assert.deepEqual(errors,[]);

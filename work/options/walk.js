@@ -5,6 +5,14 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 // Keep mirrors on a camera-only layer to avoid a recursive chain of mirror passes.
 walkCam.layers.enable(1);
+// Reflector renders the full camera frustum. Distribute a fixed texture
+// budget along the long edge of the viewport, especially on tall phones.
+function sizeWalkMirror(mirror){
+ const aspect=clamp(walkCam.aspect,.43,2.25);
+ const pixels=mirror.userData.mirrorPixels;
+ const height=Math.round(Math.sqrt(pixels/aspect));
+ mirror.getRenderTarget().setSize(Math.round(height*aspect),height);
+}
 function addMirror(view,mesh){
  const name=mesh.parent.name;
  const config={
@@ -18,8 +26,10 @@ function addMirror(view,mesh){
  const [w,h,angle,off,round]=config;
  const phone=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
  const geom=own(round?new T.CircleGeometry(w*.5,80):new T.PlaneGeometry(w,h));
- const mirror=own(new Reflector(geom,{color:0xb7bbbf,textureWidth:phone?768:1408,textureHeight:phone?576:1024,multisample:phone?0:Math.min(2,r.capabilities.maxSamples)}));
+ const mirror=own(new Reflector(geom,{color:0xb7bbbf,textureWidth:1,textureHeight:1,multisample:phone?0:Math.min(2,r.capabilities.maxSamples)}));
  mirror.getRenderTarget().texture.type=T.UnsignedByteType;
+ mirror.userData.mirrorPixels=phone?960*640:1408*1024;
+ sizeWalkMirror(mirror);
  mirror.layers.set(1);
  mirror.position.setFromMatrixPosition(mesh.matrixWorld);
  mirror.quaternion.setFromRotationMatrix(mesh.matrixWorld);
@@ -217,10 +227,11 @@ function interior(source){
  const deskLight=sun.uniforms.deskLight={value:new T.Vector4(0,0,0,0)};
  sun.uniforms.contactField={value:contactField.finish()};
  const finishes=new Map();
- function finish(m,dynamic=false){
-  const key=(m.map?m.map.uuid:m.transparent?'glass':'plain')+(m.normalMap?'_n'+m.normalMap.uuid:'')+(dynamic?'_dyn':'');
+ function finish(m,dynamic=false,variant=''){
+  const key=(m.map?m.map.uuid:m.transparent?'glass':'plain')+(m.normalMap?'_n'+m.normalMap.uuid:'')+(dynamic?'_dyn':'')+variant;
   if(finishes.has(key))return finishes.get(key);
   const defs=dynamic?{DYNAMIC:1}:{};
+  if(variant)defs[variant]=1;
   if(m.map===images.limestone||m.map===images.floor){defs.SAMPLED=1;defs.PORCELAIN=1}
   else if(m.map){defs.SAMPLED=1}
   else if(m.transparent){defs.GLAZING=1}
@@ -449,7 +460,9 @@ function walkDraw(){
 let standingFov=walkCam.fov;
 function walkResize(){
  const a=stage.clientWidth/stage.clientHeight;
- walkCam.aspect=a;standingFov=clamp(360/Math.PI*Math.atan(1.13/a),56,82);walkCam.updateProjectionMatrix();walkDraw()
+ walkCam.aspect=a;
+ for(const o of walkScene?.children||[])if(o.userData.mirrorPixels)sizeWalkMirror(o);
+ standingFov=clamp(360/Math.PI*Math.atan(1.13/a),56,82);walkCam.updateProjectionMatrix();walkDraw()
 }
 function jump(id){
  seated=false;

@@ -9,6 +9,91 @@
 let walkBody=null;
 let avatarGlbBuffer=null;
 
+// Shape the Rocketbox head in bind space, in millimetres. Keep the original
+// UVs, skin weights and split normals at the hair, ear and eyelid seams.
+function sculptWalkHead(geo){
+ const ramp=(lo,hi,t)=>T.MathUtils.smoothstep(t,lo,hi);
+ const bell=t=>Math.exp(-t*t);
+ function shape(x,y,z){
+  const w=Math.abs(x),side=Math.tanh(x/9);
+  const front=ramp(35,95,z),face=ramp(1515,1580,y);
+  const ear=ramp(75,89,w)*bell((y-1665)/55);
+  const crown=ramp(1740,1810,y);
+  const jaw=front*bell((y-1585)/39);
+  const brow=front*bell((y-1700)/12);
+  const eye=front*bell((y-1683)/17)*bell((w-34)/26);
+  const nose=ramp(112,144,z)*bell((y-1649)/30)*bell(x/23);
+  const corner=front*bell((w-29)/15)*bell((y-1611)/15);
+
+  // Jaw, cheeks and chin.
+  let dx=-.155*x*face+.18*x*jaw*bell(x/41);
+  dx+=.052*x*bell((y-1606)/51)*ramp(9,54,z);
+  let dy=front*(-8.6*bell((y-1592)/61)-1.5*jaw*bell((w-26)/15));
+  dx+=.063*x*front*bell((y-1579)/20)*bell((w-22)/22);
+  let dz=4*jaw-3*front*bell((w-48)/19)*bell((y-1630)/32);
+  dz+=front*bell((y-1661)/18)*bell((w-36)/22)*1.1;
+
+  // Keep the earlobes close to the jaw while flaring the upper ear.
+  const lobe=ramp(64,77,w)*bell((z-23)/26)*bell((y-1642)/28);
+  dx+=side*(ear*(8-1.8*ramp(1660,1682,y))+lobe*3);
+  dy+=ear*(8-side*1.3)+lobe*1.5;
+
+  // Lift the upper lids with the eyes. Keep the slight difference in brow height.
+  dx+=side*eye*(5.15+.38*(w-34));
+  dy+=eye*((y-1685)*.122+1.27*bell((y-1689)/5)-.75-.5*side);
+  dy+=brow*(.5+3*ramp(14,44,w)-3.2*bell((w-18)/18)-1.8*bell((w-46)/15));
+  dy+=brow*((1-side)*.65*bell((w-43)/11)-(1+side)*.725);
+  dz-=brow+1.4*eye;
+
+  // A relaxed closed smile with a slight lift at the corners.
+  const lips=front*bell(x/29)*bell((y-1615)/7);
+  dx+=side*corner*1.2;
+  dy+=corner*(5.25+x*.038)-lips*1.35*Math.tanh((y-1614.7)*2);
+
+  // Shape the nostril wings independently of the bridge and round the tip.
+  dx+=.20*x*nose+front*bell((y-1636)/55)*bell(x/40)*1.7;
+  dx+=side*front*(2.6*bell((w-15)/9)*bell((y-1639)/12)
+                 +1.7*bell((w-19)/7)*bell((y-1635)/10));
+  dy-=nose*1.6+1.2*front*bell(x/9)*bell((y-1634)/7);
+  dz+=nose*(2.8-2.45*bell(x/8));
+
+  // Taper the nape into the neck below the occipital ridge.
+  dz+=5.5*bell((y-1627)/37)*(1-ramp(-35,17,z));
+  dx-=.037*x*bell((y-1645)/47)*(1-ramp(-20,10,z));
+
+  // Short faded sides and a swept, slightly asymmetric wave over the forehead.
+  dx+=crown*(-.03*x+2);
+  dx+=side*ramp(42,76,w)*ramp(1672,1738,y)*bell((y-1749)/57)*(1+8*ramp(-12,44,z));
+  dy+=crown*(-17+.08*x)+front*bell((y-1754)/23)*7;
+  dz-=crown*front*3;
+  return new T.Vector3(x+dx,y+dy,z+dz);
+ }
+ const {position,normal,uv}=geo.attributes;
+ const jacobian=new T.Matrix4(),normalMatrix=new T.Matrix3(),n=new T.Vector3();
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i)*1000,y=position.getY(i)*1000,z=position.getZ(i)*1000;
+  if(y<1515)continue;
+  const v=shape(x,y,z);
+  // Centre the irises and converge the gaze slightly for a nearby mirror.
+  const u0=134/512,v0=478/512;
+  const du=uv.getX(i)-u0,dv=uv.getY(i)-v0;
+  const eyeball=y>1650&&Math.hypot(du,dv)<.085;
+  if(eyeball){
+   uv.setXY(i,u0+du*.99+Math.sign(x)*1.65/512,v0+dv*.96-.04/512);
+  }
+  // Transform authored normals with the local slope of the deformation.
+  jacobian.makeBasis(shape(x+.1,y,z).sub(v),shape(x,y+.1,z).sub(v),shape(x,y,z+.1).sub(v));
+  n.fromBufferAttribute(normal,i).applyNormalMatrix(normalMatrix.getNormalMatrix(jacobian));
+  normal.setXYZ(i,n.x,n.y,n.z);
+  // Apply the rigid setback after the normal transform. The cornea must
+  // remain behind the lids even during the middle of a blink.
+  if(eyeball)v.z-=1.65;
+  position.setXYZ(i,v.x/1000,v.y/1000,v.z/1000);
+ }
+ geo.computeBoundingBox();
+ geo.computeBoundingSphere();
+}
+
 function getAvatarBuffer(){
  if(avatarGlbBuffer)return avatarGlbBuffer;
  const raw=atob('AVATAR_GLB_DATA');
@@ -94,17 +179,124 @@ function buildWalkBody(view,finishFn,ownFn){
   b.obj.quaternion.copy(b.parentRestInvQ).multiply(q).multiply(b.restRootQ);
  }
 
- function prepareGeometry(geo,gloss,kind){
+ function prepareGeometry(geo,gloss,kind,tint=null){
   const n=geo.attributes.position.count;
-  const tint=new Float32Array(n*3),info=new Float32Array(n*3);
+  if(!tint)tint=new Float32Array(n*3).fill(1);
+  const info=new Float32Array(n*3);
   for(let i=0;i<n;i++){
    const k=i*3;
-   tint[k]=tint[k+1]=tint[k+2]=1;
    info[k]=gloss;info[k+1]=0;info[k+2]=kind;
   }
   geo.setAttribute('tint',new T.BufferAttribute(tint,3));
   geo.setAttribute('finishInfo',new T.BufferAttribute(info,3));
   ownFn(geo);
+ }
+
+ // One continuous surface under the wisps. Each section runs from the
+ // centre of the quiff to the short fade on both temples, in bind-space mm.
+ function addHair(head,mesh){
+  const sections=[
+   // centre height, depth, width, temple height, temple depth, sweep
+   [1749,103,56,1733,45,0],
+   [1768,124,64,1758,32,0],
+   [1787,124,75,1752,36,-5],
+   [1801,109,82,1750,38,-5],
+   [1806,77,82,1750,26,-4],
+   [1804,44,81,1747,14,-4],
+   [1796, 9,78,1746,-3,-3],
+   [1781,-24,71,1742,-18,0],
+   [1756,-52,51,1730,-28,0],
+   [1720,-56,43,1702,-30,0]
+  ];
+  const {sin,cos,pow,PI}=Math;
+  // Interpolate successive sections with a Catmull-Rom spline.
+  function curve(u,t,offset){
+   const step=t*(sections.length-1),i=Math.min(Math.floor(step),sections.length-2);
+   const f=step-i;
+   function value(k){
+    const a=sections[Math.max(i-1,0)][k],b=sections[i][k];
+    const c=sections[i+1][k],d=sections[Math.min(i+2,sections.length-1)][k];
+    return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+   }
+   const s=sin(PI*u*.5),edge=s*s*s*s;
+   const wave=sin(20*u+12*t)+.53*cos(37*u+6*t);
+   const rise=sin(PI*t);
+   const h=value(0),depth=value(1);
+   const x=s*value(2)+value(5)+2*rise-21*s*pow(s,12)+rise*(1-edge)*wave*.56;
+   const y=h+(value(3)-h)*edge+rise*(wave*1.60-7*s-4*s*s);
+   const z=depth+1.2*wave*Math.exp(-((t-.105)**2)/.009)+(value(4)-depth)*(1-cos(PI*u*.5))
+           -Math.exp(-((t-.10)**2)/.02)*6*s*s;
+   const a=PI*(t*1.26+.015);
+   return [x+s*edge*offset,y+offset*sin(a),z+offset*cos(a)];
+  }
+
+  const pos=[],colors=[],indices=[],coords=[];
+  function vertex(p,shade){
+   pos.push(p[0]*.001,p[1]*.001,p[2]*.001);
+   colors.push(shade,shade*.92,shade*.85);
+  }
+  function quad(j,stride){
+   indices.push(j-stride-1,j-stride,j-1,j-1,j-stride,j);
+  }
+  const across=120,along=48;
+  for(let k=0;k<=along;k++){
+   for(let i=0;i<=across;i++){
+    const u=2*i/across-1,t=k/along;
+    const highlight=sin(PI*t*1.95+.42*sin(26*u+7*t));
+    const temple=T.MathUtils.smoothstep(Math.abs(u),.39,.81);
+    const shade=.72+.16*temple+.31*highlight*highlight;
+    vertex(curve(u,t,0),shade);
+    coords.push(u,t);
+    if(i&&k)quad(pos.length/3-1,across+1);
+   }
+  }
+  // Layer curved hairs over the solid shape. A fixed seed keeps every
+  // strand in the same place across layout switches and reflections.
+  let seed=147;
+  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<885;i++){
+   const u0=random()*1.8-.90,phase=18*u0+random()*2;
+   const fine=i<505;
+   const start=random()*(fine ? .045 : .12);
+   const end=fine ? .18+random()*.29 : .47+random()*.39;
+   const height=fine?2.8+random()*4:1+random()*2.5+(random()<.07?4:0);
+   const width=.07+.12*random();
+   const silver=random()<.048+.14*u0*u0;
+   const tone=silver ? .067+random()*.075 : .005+.048*random();
+   const segments=fine?10:15;
+   for(let k=0;k<=segments;k++){
+    const w=k/segments,t=start+w*(end-start);
+    const bend=sin(w*PI);
+    const u=u0+bend*(.041*sin(phase+6*w)-(fine ? .220 : .31)*(1-u0*u0));
+    const d=height*bend+.72*sin(phase+10*w)-.55;
+    const p=curve(u,t,d);
+    const half=width*(.07+.93*bend);
+    const tint=tone*(.50+.50*bend);
+    vertex([p[0]-half,p[1]-u*half,p[2]],tint);
+    vertex([p[0]+half,p[1]+u*half,p[2]],tint);
+    coords.push(u-half*.01,t+2,u+half*.01,t+2);
+    if(k)quad(pos.length/3-1,2);
+   }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  prepareGeometry(geo,.13,0,new Float32Array(colors));
+  // Draw the opaque base first, followed by fine translucent strands on
+  // the same indexed mesh. Both use the existing head atlas.
+  const map=mesh.material.uniforms.videoSample.value;
+  const hair=new T.Mesh(geo,finishFn({map,transparent:true},true,'AVATAR_HAIR'));
+  hair.material.side=T.DoubleSide;
+  hair.material.depthWrite=true;
+  hair.material.forceSinglePass=true;
+  hair.renderOrder=-1;
+  hair.name='Swept hair';
+  hair.layers.set(2);
+  const inverseBind=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)];
+  hair.applyMatrix4(inverseBind.clone().multiply(mesh.bindMatrix));
+  head.add(hair);
  }
 
  // Load embedded GLB (cached buffer, zero network requests).
@@ -141,8 +333,9 @@ function buildWalkBody(view,finishFn,ownFn){
     ownFn(srcMat.normalMap);
    }
    if(srcMat)ownFn(srcMat);
+   if(isHead)sculptWalkHead(o.geometry);
    prepareGeometry(o.geometry,isHead?.16:.10,0);
-   o.material=finishFn(srcMat,true);
+   o.material=finishFn(srcMat,true,isHead?'AVATAR_FACE':'');
    o.layers.set(isHead?2:0);
    o.frustumCulled=false;
    if(isHead)headMesh=o;else bodyMesh=o;
@@ -175,6 +368,7 @@ function buildWalkBody(view,finishFn,ownFn){
    bones[k]={obj,restRootQ,parentRestInvQ:parentRootQ.clone().invert(),restPos:obj.position.clone()};
   }
 
+  if(bones.head&&headMesh)addHair(bones.head.obj,headMesh);
   ready=true;
   sync(true);
   if(walking&&walkScene===view)walkDraw();
@@ -288,11 +482,11 @@ function buildWalkBody(view,finishFn,ownFn){
   qCombo.multiplyQuaternions(qYaw,qTmp);
   applyBoneQuat('head',qCombo);
 
-  // Eyelid blinking (local X moves upper lid down -1.05 cm, lower lid up +0.28 cm for full closure).
-  if(bones.lBlinkTop)bones.lBlinkTop.obj.position.x=bones.lBlinkTop.restPos.x-1.05*blinkAmt;
-  if(bones.rBlinkTop)bones.rBlinkTop.obj.position.x=bones.rBlinkTop.restPos.x-1.05*blinkAmt;
-  if(bones.lBlinkBot)bones.lBlinkBot.obj.position.x=bones.lBlinkBot.restPos.x+.28*blinkAmt;
-  if(bones.rBlinkBot)bones.rBlinkBot.obj.position.x=bones.rBlinkBot.restPos.x+.28*blinkAmt;
+  // In the rig’s local X axis the upper and lower lids travel in opposite directions.
+  if(bones.lBlinkTop)bones.lBlinkTop.obj.position.x=bones.lBlinkTop.restPos.x-1.26*blinkAmt;
+  if(bones.rBlinkTop)bones.rBlinkTop.obj.position.x=bones.rBlinkTop.restPos.x-1.26*blinkAmt;
+  if(bones.lBlinkBot)bones.lBlinkBot.obj.position.x=bones.lBlinkBot.restPos.x+.32*blinkAmt;
+  if(bones.rBlinkBot)bones.rBlinkBot.obj.position.x=bones.rBlinkBot.restPos.x+.32*blinkAmt;
 
   // Arms swing opposite legs when walking, or rest naturally on thighs when seated.
   const armSwing=.34*a*sagScale*c1;

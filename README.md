@@ -34,6 +34,7 @@ All paths below are relative to `work/options/`.
 | viewer.js, options.js, switch.js, web.py | Scene construction, layout controls and bundling. The Python builder assembles JS fragments and replaces specific source strings. Check these replacements when changing their surrounding code. |
 | fixtures-details.js, bath-details.js, closet-details.js, details.js, furnishings.js | Trim, fixtures, cabinetry and furniture details |
 | walk.js, doors-walk.js, interactives-walk.js, sound-walk.js | Navigation, collisions, moving objects and audio |
+| avatar.glb, body-walk.js, verify_body.cjs | Rig, head geometry and texture atlas, facial adjustments, procedural hair, motion and mirror tests |
 | walk-light.glsl, walk-light.js, walk-lens.js, panorama-walk.js, outlook-walk.js | Materials, illumination, camera effects and outdoor views |
 | base.html, panel.*, walk.html, walk.css, gallery.* | UI and gallery templates |
 | swatches.json, canopy.jpg, pulp-art.jpg, ../calibration/view.jpg | Embedded textures |
@@ -45,7 +46,7 @@ Use a UTF-8 editor. Do not edit generated app.js or appsrc.js. The checked-in ga
 
 Run commands from the repository root with the virtual environment active.
 
-- `python build.py --test` exercises door animation, navigation, mobile layouts and lighting in Chrome. It rebuilds the production preview after the instrumented tests.
+- `python build.py --test` exercises door animation, navigation, avatar reflections and blinking, mobile layouts and lighting in Chrome. It rebuilds the production preview after the instrumented tests.
 - `python build.py --gallery` refreshes the tracked gallery and rebuilds the preview. Review the changed images and poses before committing.
 - `python build.py --export` generates the seven GLB variants under `outputs/`.
 - `python build.py --check` compares a fresh build to the committed page byte for byte. Platform-specific JPEG encoding may affect this comparison.

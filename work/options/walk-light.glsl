@@ -121,7 +121,52 @@
         }
       #else
         #ifdef SAMPLED
-         albedo*=texture2D(videoSample,UV*repeatUV+offsetUV).rgb;
+         #ifdef AVATAR_HAIR
+          float along=mod(UV.y,2.);
+          float across=UV.x+.23*sin(5.1*along-.65)*(1.-UV.x*UV.x);
+          vec2 hairUV=vec2(351.+abs(across)*153.,397.+106.*(.5+.5*cos(6.2831853*along)))/512.;
+          vec3 fibres=texture2D(videoSample,hairUV).rgb;
+          if(UV.y<1.1){
+            float base=smoothstep(.09,.23,UV.y)+.35*abs(UV.x);
+            fibres/=1.+3.3*max(fibres.r-.035,0.);
+            fibres*=1.-.25*smoothstep(.25,.58,abs(UV.x))*(1.-smoothstep(.22,.56,along));
+            albedo*=mix(vec3(.009,.006,.005),fibres,min(base,1.));
+          }
+         #else
+          albedo*=texture2D(videoSample,UV*repeatUV+offsetUV).rgb;
+          #ifdef AVATAR_FACE
+           // The fade follows the temple, arcs over the ear, then drops
+           // towards the nape. Use atlas space so it follows the head rig.
+           vec2 scalp=vec2(abs(UV.x-.5),UV.y)*512.;
+           float back=smoothstep(126.,212.,scalp.x);
+           float depth=scalp.y-27.*back;
+           // Dim the longest silver strands as they meet the close cut.
+           float tips=smoothstep(61.,85.,scalp.x)*(1.-smoothstep(134.,164.,scalp.x))
+                     *smoothstep(47.,71.,scalp.y)*(1.-smoothstep(103.,132.,scalp.y));
+           albedo*=1.-tips*.56
+                      *(1.-smoothstep(.032,.179,albedo.r-albedo.b));
+           float temple=smoothstep(65.,85.,scalp.x-17.*smoothstep(103.,164.,scalp.y));
+           float border=165.+62.*smoothstep(131.,175.,scalp.x);
+           float mask=temple*(1.-smoothstep(border-10.,border+22.,scalp.y));
+           float grain=hash(vec3(floor(UV*1050.),2.));
+           float fade=smoothstep(90.,155.,depth+5.*grain);
+           float coverage=1.-smoothstep(.09,.335,albedo.r-albedo.b);
+           // Blend out stray pale hairs where the clippers reach bare skin.
+           float aboveEar=length((scalp-vec2(118.,146.))/vec2(28.,15.));
+           coverage=mix(coverage,1.,1.-smoothstep(.42,1.,aboveEar));
+           vec2 sampleUV=vec2(256.+sign(UV.x-.5)*(130.+.42*scalp.x),250.+.50*(scalp.y-165.))/512.;
+           vec3 baseSkin=texture2D(videoSample,sampleUV).rgb;
+           vec3 shaved=mix(vec3(.17,.095,.073),.52*baseSkin+vec3(.195,.081,.050),fade);
+           shaved*=.89+.14*grain;
+           float sideburn=(1.-smoothstep(1.,15.,abs(scalp.x-103.)))*smoothstep(132.,177.,scalp.y);
+           shaved*=1.-sideburn*.48;
+           shaved*=1.-.24*(1.-smoothstep(.06,1.2,aboveEar));
+           float neck=smoothstep(133.,192.,scalp.x);
+           shaved*=mix(vec3(1.),vec3(1.07,.94,.91),neck);
+           shaved=mix(shaved,baseSkin,.68*neck*smoothstep(169.,228.,scalp.y));
+           albedo=mix(albedo,shaved,mask*fade*coverage);
+          #endif
+         #endif
          if(abs(F.z-49.)<.5)albedo=vec3(dot(albedo,vec3(.30,.59,.11)))*5.2;
         #endif
         #ifdef NORMALMAP
@@ -753,10 +798,68 @@
           vec3 shoulder=max(rgb-.47,0.);
           rgb-=fabricRoom*.56*shoulder*shoulder/(shoulder+.62);
         }
+        #ifdef AVATAR_HAIR
+          // UV.y follows each lock from root to tip. Reconstruct its world
+          // tangent for the long, directional reflection off the fibres.
+          vec3 strand=dFdy(P)*dFdx(UV.x)-dFdx(P)*dFdy(UV.x);
+          strand*=inversesqrt(max(dot(strand,strand),1.e-20));
+          vec3 H=normalize(v+vec3(-.32,.53,.0));
+          float tilt=abs(dot(strand,H));
+          float fibreSpec=exp(-36.*tilt*tilt);
+          float warmLobe=exp(-16.*(tilt-.26)*(tilt-.26));
+          float root=smoothstep(.05,.27,mod(UV.y,2.));
+          float sideFade=1.-.65*smoothstep(.41,.7,abs(UV.x));
+          rgb*=.78+.22*root;
+          rgb+=min(indirect+direct,vec3(1.5))*root*sideFade*
+               (vec3(.023)*fibreSpec+vec3(.012,.008,.005)*warmLobe);
+        #endif
+        #ifdef AVATAR_FACE
+          // Use the light falling on the surface, independent of the dark
+          // colour of the brows and pupils. All masks use head-atlas units.
+          float level=clamp(dot(direct+indirect,vec3(.3333)),0.,1.4);
+          vec2 faceUV=UV*512.;
+          vec2 f=vec2(abs(faceUV.x-256.),faceUV.y);
+          if(UV.y>.84 && UV.x>.2 && UV.x<.36){
+            vec2 eye=(faceUV-vec2(134.6,479.3))/8.4;
+            float rim=smoothstep(.74,1.20,length(eye));
+            float outer=smoothstep(.84,1.92,abs(eye.x));
+            float shade=smoothstep(-.66,.19,eye.y+.075*eye.x*eye.x);
+            vec3 white=mix(vec3(.55,.48,.43),vec3(1.29,1.21,1.10),shade);
+            white*=mix(vec3(1.),vec3(.45,.3,.24),outer);
+            rgb*=mix(vec3(.92,.87,.8),white,rim);
+            rgb+=vec3(.009,.007,.006)*rim*level*(1.-outer);
+            float cornea=pow(clamp(dot(n,normalize(v+vec3(-.15,.31,0.))),0.,1.),510.);
+            rgb+=level*vec3(.09,.089,.082)*cornea;
+          }else{
+            float skin=smoothstep(.038,.23,albedo.r-albedo.b);
+            float Tzone=1.-smoothstep(9.,25.,f.x);
+            float lip=1.-smoothstep(.6,1.,length((f-vec2(0.,211.))/vec2(28.,12.)));
+            vec3 H=normalize(v+vec3(-.30,.44,0.));
+            float highlight=clamp(dot(n,H),0.,1.);
+            float gloss=mix(.16,.78,max(Tzone,lip));
+            float spec=pow(highlight,mix(18.,62.,gloss))*(.029+.044*gloss);
+            float wrap=.55+.45*dot(normalize(N),v);
+            vec3 bounce=albedo*vec3(.26,.235,.21)*wrap;
+            rgb+=level*skin*(bounce+vec3(spec));
+            float beard=smoothstep(180.,230.,f.y+f.x*.35)
+                       *(1.-smoothstep(245.,278.,f.y+.36*f.x))
+                       *smoothstep(29.,55.,f.x)*(1.-smoothstep(88.,110.,f.x));
+            float stubble=hash(vec3(floor(faceUV*1.8),1.));
+            rgb*=1.-beard*(.05+.19*stubble);
+            float lowerLid=length((f-vec2(36.,156.))/vec2(24.,13.));
+            float socket=length((f-vec2(24.,139.))/vec2(26.,10.));
+            rgb+=level*vec3(.044,.029,.020)*((1.-smoothstep(.12,1.35,lowerLid))+
+                        .68*(1.-smoothstep(.25,1.25,socket)));
+          }
+        #endif
         rgb=film(rgb);
         float texGrain=hash(floor(P*514.))-.5;
         rgb*=1.+texGrain*(F.z>1.5?.038:.014);
         gl_FragColor=vec4(rgb,1.);
+        #ifdef AVATAR_HAIR
+          float fade=smoothstep(.45,.73,abs(UV.x));
+          gl_FragColor.a=UV.y<1.1 ? 1. : .73-.29*fade;
+        #endif
       #endif
       #include <colorspace_fragment>
     }
