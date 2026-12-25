@@ -1,112 +1,13 @@
 // First-person rigged avatar for Walk mode.
-// Base geometry and skeleton derived from the Microsoft Rocketbox Avatar Library
+// Body geometry and skeleton derived from the Microsoft Rocketbox Avatar Library
 // (Male_Adult_16), Copyright (c) 2020 Microsoft, MIT License:
 // https://github.com/microsoft/Microsoft-Rocketbox
-// Textures are customized to match the user's likeness and casual outfit.
-// AvatarHead renders on layer 2 (reflection-only) so mirrors, TV glass, night panes
+// Realistic head, fade, beard and swept hair integrated from Menny's approved portrait model.
+// AvatarHead and hair render on layer 2 (reflection-only) so mirrors, TV glass, night panes
 // and floor sheen show the full person while walkCam never clips.
 // AvatarBody and contact shadows render on layer 0 (visible in mirrors & look-down).
 let walkBody=null;
 let avatarGlbBuffer=null;
-
-// Shape the Rocketbox head in bind space, in millimetres. Keep the original
-// UVs, skin weights and split normals at the hair, ear and eyelid seams.
-function sculptWalkHead(geo){
- const ramp=(lo,hi,t)=>T.MathUtils.smoothstep(t,lo,hi);
- const bell=t=>Math.exp(-t*t);
- function shape(x,y,z){
-  const w=Math.abs(x),side=Math.tanh(x/9);
-  const front=ramp(35,95,z),face=ramp(1515,1580,y);
-  const ear=ramp(75,89,w)*bell((y-1665)/55);
-  const crown=ramp(1740,1810,y);
-  const jaw=front*bell((y-1585)/39);
-  const brow=front*bell((y-1700)/12);
-  const eye=front*bell((y-1683)/17)*bell((w-34)/26);
-  const nose=ramp(112,144,z)*bell((y-1649)/30)*bell(x/23);
-  const corner=front*bell((w-29)/15)*bell((y-1611)/15);
-
-  // Jaw, cheeks and chin.
-  let dx=-.155*x*face+.18*x*jaw*bell(x/41);
-  // Ease the uniform squeeze through the temples and cheekbones.
-  dx+=.035*x*bell((y-1674)/78)*ramp(36,65,w)*(1-ramp(72,88,w));
-  dx+=.071*x*bell((y-1606)/51)*ramp(9,54,z);
-  let dy=front*(-4.2*bell((y-1592)/61)-1.5*jaw*bell((w-26)/15));
-  dx+=.098*x*front*bell((y-1579)/20)*bell((w-22)/22);
-  let dz=4*jaw-1.5*front*bell((w-48)/19)*bell((y-1630)/32);
-  dz+=front*bell((y-1661)/18)*bell((w-36)/22)*2.2;
-
-  // Keep the earlobes close to the jaw while flaring the upper ear.
-  const lobe=ramp(64,77,w)*bell((z-23)/26)*bell((y-1642)/28);
-  dx+=side*(ear*(8-.6*ramp(1660,1682,y))+lobe*3);
-  dy+=ear*(12-side*1.3)+lobe*1.5;
-
-  // Open the lids slightly. Keep the slight difference in brow height.
-  dx+=side*eye*(7.6+.29*(w-34));
-  dy+=eye*((y-1685)*.14+1.42*bell((y-1689)/5)-.75-.5*side);
-  dy+=brow*(.2+3.6*ramp(14,44,w)+1.1*bell((w-18)/18)-1.8*bell((w-46)/15));
-  dy+=brow*((1-side)*.65*bell((w-43)/11)-(1+side)*.725);
-  dz-=brow+1.4*eye;
-
-  // A relaxed closed smile with a slight lift at the corners.
-  // Spread the closure across the vermilion so its slope never folds the lip.
-  const lips=front*bell(x/29)*bell((y-1615)/7);
-  dx+=side*corner*2.1;
-  dy+=corner*(5.6+x*.018)-lips*1.35*Math.tanh((y-1615.6)/2.6);
-
-  // Carry the slight smile into the cheeks and lower lids.
-  dy+=front*bell(x/22)*bell((y-1605)/9)*2.2;
-  dy+=front*bell((w-40)/23)*bell((y-1650)/25)*1.45;
-
-  // Shape the nostril wings independently of the bridge and round the tip.
-  dx+=.14*x*nose+front*bell((y-1636)/55)*bell(x/40)*1.7;
-  dx+=side*front*(2.6*bell((w-15)/9)*bell((y-1639)/12)
-                 +1.7*bell((w-19)/7)*bell((y-1635)/10));
-  dy-=nose*5.7+1.2*front*bell(x/9)*bell((y-1634)/7);
-  dz+=nose*(2.5-3.25*bell(x/8));
-
-  // Taper the nape into the neck below the occipital ridge.
-  dz+=5.5*bell((y-1627)/37)*(1-ramp(-35,17,z));
-  dx-=.037*x*bell((y-1645)/47)*(1-ramp(-20,10,z));
-
-  // Short faded sides and a swept, slightly asymmetric wave over the forehead.
-  dx+=crown*(-.03*x+2);
-  dx+=side*ramp(42,76,w)*ramp(1672,1738,y)*bell((y-1749)/57)*(1+10*ramp(-12,44,z));
-  dy+=crown*(-17+.08*x)+front*bell((y-1754)/23)*7;
-  dz-=crown*front*3;
-  return new T.Vector3(x+dx,y+dy,z+dz);
- }
- const {position,normal,uv}=geo.attributes;
- const jacobian=new T.Matrix4(),normalMatrix=new T.Matrix3(),n=new T.Vector3();
- for(let i=0;i<position.count;i++){
-  const x=position.getX(i)*1000,y=position.getY(i)*1000,z=position.getZ(i)*1000;
-  if(y<1515)continue;
-  const v=shape(x,y,z);
-  // Centre the irises and converge the gaze slightly for a nearby mirror.
-  const u0=134/512,v0=478/512;
-  const du=uv.getX(i)-u0,dv=uv.getY(i)-v0;
-  const eyeball=y>1650&&Math.hypot(du,dv)<.085;
-  // Align the painted mouth crease (atlas row 210) with the closed
-  // lip seam (206.6), fading into the surrounding skin before the beard.
-  const col=uv.getX(i)*512-256,row=uv.getY(i)*512;
-  if(Math.abs(col)<38&&Math.abs(row-207)<22){
-   const weight=bell((row-207)/9)*(1-ramp(18,31,Math.abs(col)));
-   uv.setY(i,(row+3.1*weight)/512);
-  }
-  if(eyeball){
-   uv.setXY(i,u0+du*.99+Math.sign(x)*2.55/512,v0+dv*.96-.04/512);
-  }
-  // Transform authored normals with the local slope of the deformation.
-  jacobian.makeBasis(shape(x+.1,y,z).sub(v),shape(x,y+.1,z).sub(v),shape(x,y,z+.1).sub(v));
-  n.fromBufferAttribute(normal,i).applyNormalMatrix(normalMatrix.getNormalMatrix(jacobian));
-  normal.setXYZ(i,n.x,n.y,n.z);
-  // Apply the rigid setback after the normal transform. The cornea must
-  // remain behind the lids even during the middle of a blink.
-  if(eyeball)v.z-=1.65;
-  position.setXYZ(i,v.x/1000,v.y/1000,v.z/1000);
- }
- geo.computeBoundingBox();
- geo.computeBoundingSphere();
-}
 
 function getAvatarBuffer(){
  if(avatarGlbBuffer)return avatarGlbBuffer;
@@ -335,10 +236,13 @@ function buildWalkBody(view,finishFn,ownFn){
   bodyPivot.add(modelRoot);
   bodyPivot.updateMatrixWorld(true);
 
+  const hairAttachments=[];
   modelRoot.traverse(o=>{
    if(!o.isMesh)return;
    const srcMat=o.material;
-   const isHead=/head/i.test(o.name)||/head/i.test(srcMat?.name||'');
+   const isHead=/head/i.test(o.name)||/menny_head|m019_head/i.test(srcMat?.name||'');
+   const isHair=/swept\s*hair/i.test(o.name)||/menny_hair$/i.test(srcMat?.name||'');
+   const isWisp=/wisp/i.test(o.name)||/menny_hair_wisps/i.test(srcMat?.name||'');
    if(srcMat?.map){
     srcMat.map.colorSpace=T.SRGBColorSpace;
     srcMat.map.anisotropy=4;
@@ -350,12 +254,27 @@ function buildWalkBody(view,finishFn,ownFn){
     ownFn(srcMat.normalMap);
    }
    if(srcMat)ownFn(srcMat);
-   if(isHead)sculptWalkHead(o.geometry);
-   prepareGeometry(o.geometry,isHead?.16:.10,0);
-   o.material=finishFn(srcMat,true,isHead?'AVATAR_FACE':'');
-   o.layers.set(isHead?2:0);
+   prepareGeometry(o.geometry,isHead?.16:isHair||isWisp?.12:.10,0);
+   if(isWisp){
+    o.material=finishFn({map:srcMat.map,transparent:true},false,'AVATAR_WISP');
+    o.material.side=T.DoubleSide;
+    o.material.depthWrite=false;
+    o.renderOrder=1;
+    o.name='Hair wisps';
+    hairAttachments.push(o);
+   }else if(isHair){
+    o.material=finishFn({map:srcMat.map,normalMap:srcMat.normalMap,transparent:false},false,'AVATAR_HAIR');
+    o.material.side=T.DoubleSide;
+    o.material.depthWrite=true;
+    o.name='Swept hair';
+    hairAttachments.push(o);
+   }else{
+    o.material=finishFn(srcMat,true,isHead?'AVATAR_FACE':'');
+   }
+   o.layers.set(isHead||isHair||isWisp?2:0);
    o.frustumCulled=false;
-   if(isHead)headMesh=o;else bodyMesh=o;
+   if(isHead)headMesh=o;
+   else if(!isHair&&!isWisp)bodyMesh=o;
   });
 
   // Record rest orientations in bodyPivot space so animations rotate cleanly on anatomical axes.
@@ -385,7 +304,28 @@ function buildWalkBody(view,finishFn,ownFn){
    bones[k]={obj,restRootQ,parentRestInvQ:parentRootQ.clone().invert(),restPos:obj.position.clone()};
   }
 
-  if(bones.head&&headMesh)addHair(bones.head.obj,headMesh);
+  if(bones.head&&hairAttachments.length){
+   const headBone=bones.head.obj;
+   const boneIdx=headMesh?headMesh.skeleton.bones.indexOf(headBone):-1;
+   const invBind=boneIdx>=0?headMesh.skeleton.boneInverses[boneIdx]:null;
+   for(const h of hairAttachments){
+    // Use exact glTF inverseBind * bindMatrix so hair locks rigidly to Bip01 Head regardless of pose/scale.
+    if(invBind&&h.bindMatrix){
+     h.geometry.applyMatrix4(invBind.clone().multiply(h.bindMatrix));
+    }else if(invBind&&headMesh){
+     h.geometry.applyMatrix4(invBind.clone().multiply(headMesh.bindMatrix));
+    }
+    const rigid=new T.Mesh(h.geometry,h.material);
+    rigid.name=h.name;
+    rigid.layers.set(2);
+    rigid.renderOrder=h.renderOrder;
+    rigid.frustumCulled=false;
+    h.parent?.remove(h);
+    headBone.add(rigid);
+   }
+  }else if(bones.head&&headMesh){
+   addHair(bones.head.obj,headMesh);
+  }
   ready=true;
   sync(true);
   if(walking&&walkScene===view)walkDraw();
@@ -499,11 +439,16 @@ function buildWalkBody(view,finishFn,ownFn){
   qCombo.multiplyQuaternions(qYaw,qTmp);
   applyBoneQuat('head',qCombo);
 
-  // In the rig’s local X axis the upper and lower lids travel in opposite directions.
-  if(bones.lBlinkTop)bones.lBlinkTop.obj.position.x=bones.lBlinkTop.restPos.x-1.26*blinkAmt;
-  if(bones.rBlinkTop)bones.rBlinkTop.obj.position.x=bones.rBlinkTop.restPos.x-1.26*blinkAmt;
-  if(bones.lBlinkBot)bones.lBlinkBot.obj.position.x=bones.lBlinkBot.restPos.x+.32*blinkAmt;
-  if(bones.rBlinkBot)bones.rBlinkBot.obj.position.x=bones.rBlinkBot.restPos.x+.32*blinkAmt;
+  // Smooth anatomical Blink morph target (with fallback to Rocketbox blink bones).
+  const blinkIdx=headMesh?.morphTargetDictionary?.Blink;
+  if(blinkIdx!==undefined&&headMesh.morphTargetInfluences){
+   headMesh.morphTargetInfluences[blinkIdx]=blinkAmt;
+  }else{
+   if(bones.lBlinkTop)bones.lBlinkTop.obj.position.x=bones.lBlinkTop.restPos.x-1.26*blinkAmt;
+   if(bones.rBlinkTop)bones.rBlinkTop.obj.position.x=bones.rBlinkTop.restPos.x-1.26*blinkAmt;
+   if(bones.lBlinkBot)bones.lBlinkBot.obj.position.x=bones.lBlinkBot.restPos.x+.32*blinkAmt;
+   if(bones.rBlinkBot)bones.rBlinkBot.obj.position.x=bones.rBlinkBot.restPos.x+.32*blinkAmt;
+  }
 
   // Arms swing opposite legs when walking, or rest naturally on thighs when seated.
   const armSwing=.34*a*sagScale*c1;

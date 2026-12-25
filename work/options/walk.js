@@ -232,6 +232,7 @@ function interior(source){
   if(finishes.has(key))return finishes.get(key);
   const defs=dynamic?{DYNAMIC:1}:{};
   if(variant)defs[variant]=1;
+  if(!dynamic&&(variant==='AVATAR_HAIR'||variant==='AVATAR_WISP'))defs.RIGID=1;
   if(m.map===images.limestone||m.map===images.floor){defs.SAMPLED=1;defs.PORCELAIN=1}
   else if(m.map){defs.SAMPLED=1}
   else if(m.transparent){defs.GLAZING=1}
@@ -248,17 +249,24 @@ function interior(source){
     varying vec2 UV;
     #ifdef DYNAMIC
      #include <skinning_pars_vertex>
+     #include <morphtarget_pars_vertex>
     #endif
     void main(){
      C=tint;F=finishInfo;UV=uv;
      #ifdef DYNAMIC
       vec3 objectNormal=normal;
       vec3 transformed=position;
+      #include <morphnormal_vertex>
+      #include <morphtarget_vertex>
       #include <skinbase_vertex>
       #include <skinnormal_vertex>
       #include <skinning_vertex>
       vec4 wp=modelMatrix*vec4(transformed,1.);
       P=wp.xyz;N=normalize(mat3(modelMatrix)*objectNormal);
+      gl_Position=projectionMatrix*viewMatrix*wp;
+     #elif defined(RIGID)
+      vec4 wp=modelMatrix*vec4(position,1.);
+      P=wp.xyz;N=normalize(mat3(modelMatrix)*normal);
       gl_Position=projectionMatrix*viewMatrix*wp;
      #else
       P=position;N=normal;

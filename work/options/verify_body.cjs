@@ -156,18 +156,21 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
     const uv=head.geometry.getAttribute('uv');
     const ray=w.avatarRay;
     ray.layers.set(2);
-    // Both eyes share one UV island. Aim inside the nearest triangle
-    // to each pupil centre to avoid ambiguous hits along a shared edge.
+    // Menny's eyes sit in separate top-left/top-right UV islands (glTF top-down v < 0.165).
     const index=head.geometry.index,position=head.geometry.attributes.position;
+    const isEyeUV=(u,v)=>v<.166&&(u<.148||u>.852);
     const pupils=[null,null];
     for(let i=0;i<index.count;i+=3){
      const a=index.getX(i);
-     if(uv.getY(a)<.84)continue;
+     const ua=uv.getX(a),va=uv.getY(a);
+     if(!isEyeUV(ua,va))continue;
      const b=index.getX(i+1),c=index.getX(i+2);
-     const x=(uv.getX(a)+uv.getX(b)+uv.getX(c))*512/3;
-     const y=(uv.getY(a)+uv.getY(b)+uv.getY(c))*512/3;
-     const d=Math.hypot(x-134.6,y-479.3),side=position.getX(a)>0?1:0;
-     if(d>6||(pupils[side]&&d>=pupils[side].d))continue;
+     const u=(ua+uv.getX(b)+uv.getX(c))/3;
+     const v=(va+uv.getY(b)+uv.getY(c))/3;
+     const side=position.getX(a)>0?1:0;
+     const cu=side?0.9262:0.0741,cv=side?0.0764:0.0755;
+     const d=Math.hypot(u-cu,v-cv);
+     if(d>.025||(pupils[side]&&d>=pupils[side].d))continue;
      const point=k=>head.getVertexPosition(k,head.position.clone());
      pupils[side]={d,v:point(a).add(point(b)).add(point(c)).multiplyScalar(1/3)};
     }
@@ -177,7 +180,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
      ray.set(origin,head.localToWorld(v).sub(origin).normalize());
      const [hit]=ray.intersectObject(head,false);
      if(!hit)throw Error('Mirror sightline missed the head');
-     return hit.uv.y>.84;
+     return isEyeUV(hit.uv.x,hit.uv.y);
     });
    },blink);
   }
